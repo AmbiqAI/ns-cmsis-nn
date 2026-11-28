@@ -49,6 +49,37 @@ __STATIC_FORCEINLINE void select_span(const bool *condition,
                                       int32_t ys)
 {
 #if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
+    if (cs && xs && ys)
+    {
+        int32_t i = 0;
+        for (; i <= count - 4; i += 4)
+        {
+            const uint32x4_t masks = vldrbq_u32((const uint8_t *)condition + i);
+            const uint8x16_t vx = vld1q_u8(x + i * sizeof(uint32_t));
+            const uint8x16_t vy = vld1q_u8(y + i * sizeof(uint32_t));
+            vst1q_u8(output + i * sizeof(uint32_t), vpselq(vx, vy, vcmpneq_n_u32(masks, 0)));
+        }
+        if (i < count)
+        {
+            const uint32x4_t unused = vdupq_n_u32(0);
+            select_four(condition, x, y, output, i, 1, 1, 1, unused, unused, unused, vctp32q(count - i));
+        }
+        return;
+    }
+    if (cs && xs != ys)
+    {
+        const uint8x16_t scalar = vreinterpretq_u8_u32(broadcast_word(xs ? y : x));
+        const unsigned char *values = xs ? x : y;
+        for (int32_t i = 0; i < count; i += 4)
+        {
+            const mve_pred16_t p = vctp32q(count - i);
+            const uint32x4_t mask = vldrbq_z_u32((const uint8_t *)condition + i, p);
+            const uint8x16_t v = vldrbq_z_u8(values + i * sizeof(uint32_t), p);
+            const uint8x16_t result = vpselq(v, scalar, vcmpeqq_n_u32(mask, (uint32_t)xs));
+            vstrbq_p_u8(output + i * sizeof(uint32_t), result, p);
+        }
+        return;
+    }
     const uint32x4_t scalar_x = xs ? vdupq_n_u32(0) : broadcast_word(x);
     const uint32x4_t scalar_y = ys ? vdupq_n_u32(0) : broadcast_word(y);
     const uint32x4_t scalar_mask = vdupq_n_u32(cs ? 0 : *condition);
