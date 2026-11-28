@@ -44,7 +44,7 @@ extern "C" {
 #if ARM_NN_ENABLE_F32
 
 /**
- * @ingroup BasicMath
+ * @ingroup Reduction
  * @brief Normalize each contiguous FP32 row across its final dimension (LiteRT L2_NORMALIZATION).
  * @param[in] input Row-major input values.
  * @param[in] num_rows Positive number of rows.
