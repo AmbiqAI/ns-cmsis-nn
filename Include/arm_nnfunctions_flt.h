@@ -54,6 +54,8 @@ extern "C" {
  * @note The denominator is max(sqrt(sum(x*x)), 1e-6f). Accumulation and scaling use FP32;
  * reduction order and reciprocal multiplication can affect rounding. A NaN makes the entire row
  * NaN. An infinite norm produces signed zeros for finite inputs and NaNs for infinite inputs.
+ * Near overflow, products and additions are rounded separately in input order, as in the
+ * unfused LiteRT reference. A fused reference can classify a boundary row differently.
  * Subnormal arithmetic depends on the target floating-point mode. No scratch is required.
  */
 arm_cmsis_nn_status

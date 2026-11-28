@@ -33,4 +33,5 @@ void test_l2_embeddings(void) { l2_embeddings(); }
 void test_l2_tails(void) { l2_tails(); }
 void test_l2_epsilon(void) { l2_epsilon(); }
 void test_l2_nonfinite(void) { l2_nonfinite(); }
+void test_l2_overflow_boundary(void) { l2_overflow_boundary(); }
 void test_l2_invalid(void) { l2_invalid(); }

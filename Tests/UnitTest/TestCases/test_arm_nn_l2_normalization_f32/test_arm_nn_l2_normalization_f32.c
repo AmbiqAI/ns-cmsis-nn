@@ -75,6 +75,19 @@ static void l2_nonfinite(void)
     TEST_ASSERT_FLOAT_WITHIN(1e-7f, -0.8f, v[7]);
 }
 
+/* Two adjacent floats straddle overflow under separate binary32 products and additions. */
+static void l2_overflow_boundary(void)
+{
+    const uint32_t words[] = {0x5f000802, 0x5f5daf36, 0x5f000802, 0x5f5daf37};
+    float v[4];
+    memcpy(v, words, sizeof(v));
+    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_SUCCESS, arm_nn_l2_normalization_f32(v, 2, 2, v));
+    TEST_ASSERT_FLOAT_WITHIN(2e-7f, 0.50012225f, v[0]);
+    TEST_ASSERT_FLOAT_WITHIN(2e-7f, 0.8659548f, v[1]);
+    TEST_ASSERT_EQUAL_HEX32(0, l2_bits(v[2]));
+    TEST_ASSERT_EQUAL_HEX32(0, l2_bits(v[3]));
+}
+
 static void l2_invalid(void)
 {
     float value = 42;

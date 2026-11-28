@@ -54,7 +54,7 @@ arm_nn_l2_normalization_f32(const float32_t *input, int32_t num_rows, int32_t ro
         uint32_t bits;
         arm_nn_copy_word(&bits, &sum);
         /* Near overflow, a reassociated sum can change finite versus infinite.
-         * Match the reference's individual binary32 products and additions. */
+         * Use the unfused LiteRT reference convention for a stable boundary across targets. */
         if (bits >= 0x7f000000u)
         {
             volatile float32_t ordered = 0;
