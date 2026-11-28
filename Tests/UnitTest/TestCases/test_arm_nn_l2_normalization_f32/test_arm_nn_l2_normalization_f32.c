@@ -51,13 +51,15 @@ static uint32_t l2_bits(float x)
 
 static void l2_epsilon(void)
 {
-    float v[] = {0.0f, -0.0f, -2.5e-7f, 1e-6f, -2e-6f};
-    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_SUCCESS, arm_nn_l2_normalization_f32(v, 5, 1, v));
+    float v[] = {0.0f, -0.0f, -2.5e-7f, 1e-6f, -2e-6f, 41.0f, -41.0f};
+    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_SUCCESS, arm_nn_l2_normalization_f32(v, 7, 1, v));
     TEST_ASSERT_EQUAL_HEX32(0, l2_bits(v[0]));
     TEST_ASSERT_EQUAL_HEX32(0x80000000, l2_bits(v[1]));
     TEST_ASSERT_FLOAT_WITHIN(1e-7f, -0.25f, v[2]);
     TEST_ASSERT_FLOAT_WITHIN(1e-7f, 1.0f, v[3]);
     TEST_ASSERT_FLOAT_WITHIN(1e-7f, -1.0f, v[4]);
+    TEST_ASSERT_EQUAL_HEX32(0x3f800000, l2_bits(v[5]));
+    TEST_ASSERT_EQUAL_HEX32(0xbf800000, l2_bits(v[6]));
 }
 
 static void l2_nonfinite(void)

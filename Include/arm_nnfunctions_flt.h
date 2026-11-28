@@ -52,7 +52,9 @@ extern "C" {
  * @param[out] output Result of the same size. Exact in-place operation or disjoint buffers are supported.
  * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for invalid pointers or geometry.
  * @note The denominator is max(sqrt(sum(x*x)), 1e-6f). Accumulation and scaling use FP32;
- * reduction order and reciprocal multiplication can affect rounding. A NaN makes the entire row
+ * reduction order and reciprocal multiplication can affect rounding. For a one-element row whose
+ * magnitude is in [1e-6f, 2^64), the normalized result is exactly +1 or -1.
+ * A NaN makes the entire row
  * NaN. An infinite norm produces signed zeros for finite inputs and NaNs for infinite inputs.
  * Near overflow, products and additions are rounded separately in input order, as in the
  * unfused LiteRT reference. A fused reference can classify a boundary row differently.
