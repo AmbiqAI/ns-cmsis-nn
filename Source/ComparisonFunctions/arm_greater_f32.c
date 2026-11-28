@@ -31,11 +31,87 @@ compare_storage(const float32_t *a, const float32_t *b, bool *out, int32_t count
 }
 
     #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
+/* Return one for encodings in the unsigned interval [first, first + width]. */
+__STATIC_FORCEINLINE uint32x4_t interval_mask(uint32x4_t bits, uint32_t first, uint32_t width)
+{
+    const mve_pred16_t outside = vcmphiq_n_u32(vsubq_n_u32(bits, first), width);
+    return vpselq(vdupq_n_u32(0), vdupq_n_u32(1), outside);
+}
+
+/* Flushing a subnormal lane cannot change its order against a normal or infinite
+ * scalar. An ordered hardware comparison suffices for that entire span. */
+__STATIC_FORCEINLINE void
+compare_threshold(const float32_t *input, const float32_t *threshold, bool *out, int32_t count, bool less)
+{
+    const uint32_t bits = load_bits(threshold);
+    const uint32_t magnitude = bits & 0x7fffffffu;
+    if (magnitude >= 0x00800000u && magnitude <= 0x7f800000u)
+    {
+        const float32x4_t scalar = vdupq_n_f32(*threshold);
+        for (int32_t i = 0; i < count; i += 4)
+        {
+            const mve_pred16_t p = vctp32q(count - i);
+            const float32x4_t x = vld1q_z_f32(input + i, p);
+            const mve_pred16_t match = less ? vcmpgtq_f32(scalar, x) : vcmpgtq_f32(x, scalar);
+            vstrbq_p_u32((uint8_t *)out + i, vpselq(vdupq_n_u32(1), vdupq_n_u32(0), match), p);
+        }
+        return;
+    }
+    if (magnitude == 0)
+    {
+        /* Each sign's nonzero values, including infinity, occupy one raw interval. */
+        const uint32_t first = less ? 0x80000001u : 1u;
+        int32_t i = 0;
+        /* Interleave independent vector comparisons on M55. */
+        #if defined(__clang__)
+            #pragma clang loop unroll_count(4)
+        #endif
+        for (; i <= count - 4; i += 4)
+        {
+            const uint32x4_t x = vreinterpretq_u32_f32(vld1q_f32(input + i));
+            vstrbq_u32((uint8_t *)out + i, interval_mask(x, first, 0x7f7fffffu));
+        }
+        if (i < count)
+        {
+            const mve_pred16_t p = vctp32q(count - i);
+            const uint32x4_t x = arm_nn_mve_load_word_bits(input + i, p);
+            vstrbq_p_u32((uint8_t *)out + i, interval_mask(x, first, 0x7f7fffffu), p);
+        }
+        return;
+    }
+    if (magnitude > 0x7f800000u)
+    {
+        memset(out, 0, (size_t)count * sizeof(*out));
+        return;
+    }
+    /* A nonzero subnormal splits the ordered encodings at one point. Bound
+     * the opposite end at infinity to exclude NaNs on either side. */
+    const uint32_t key = bits ^ ((0u - (bits >> 31)) | 0x80000000u);
+    const uint32_t first = less ? 0x007fffffu : key + 1;
+    const uint32_t width = (less ? key - 1 : 0xff800000u) - first;
+    for (int32_t i = 0; i < count; i += 4)
+    {
+        const mve_pred16_t p = vctp32q(count - i);
+        const uint32x4_t x = arm_nn_mve_load_word_bits(input + i, p);
+        const uint32x4_t sign = vreinterpretq_u32_s32(vshrq_n_s32(vreinterpretq_s32_u32(x), 31));
+        const uint32x4_t keys = veorq(x, vorrq_n_u32(sign, 0x80000000u));
+        vstrbq_p_u32((uint8_t *)out + i, interval_mask(keys, first, width), p);
+    }
+}
+
 __STATIC_FORCEINLINE uint32x4_t compare_four(const uint32x4_t x, const uint32x4_t y, bool *out, mve_pred16_t p)
 {
     const mve_pred16_t gt = vcmpgtq_f32(vreinterpretq_f32_u32(x), vreinterpretq_f32_u32(y));
-    vstrbq_p_u32((uint8_t *)out, vpselq(vdupq_n_u32(1), vdupq_n_u32(0), gt), p);
-    return vmaxq(vshlq_n_u32(x, 1), vshlq_n_u32(y, 1));
+    const uint32x4_t mask = vpselq(vdupq_n_u32(1), vdupq_n_u32(0), gt);
+    if (p == UINT16_MAX)
+    {
+        vstrbq_u32((uint8_t *)out, mask);
+    }
+    else
+    {
+        vstrbq_p_u32((uint8_t *)out, mask, p);
+    }
+    return vsubq_n_u32(vshlq_n_u32(vorrq(x, y), 1), 1);
 }
     #elif defined(__ARM_FP) && (__ARM_FP & 4) && defined(__ARM_ARCH_7EM__) && (defined(__GNUC__) || defined(__clang__))
         #define ARM_NN_COMPARE_SCALAR_FPU 1
@@ -119,33 +195,34 @@ __STATIC_FORCEINLINE void
 compare_span(const float32_t *a, const float32_t *b, bool *restrict out, int32_t count, bool scalar_a, bool scalar_b)
 {
     #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
-    uint32x4_t largest = vdupq_n_u32(0);
+    if (scalar_a || scalar_b)
+    {
+        compare_threshold(scalar_a ? b : a, scalar_a ? a : b, out, count, scalar_a);
+        return;
+    }
     uint32x4_t smallest = vdupq_n_u32(UINT32_MAX);
-    const uint32x4_t ax = scalar_a ? vdupq_n_u32(load_bits(a)) : vdupq_n_u32(0);
-    const uint32x4_t bx = scalar_b ? vdupq_n_u32(load_bits(b)) : vdupq_n_u32(0);
     int32_t i = 0;
+        #if defined(__clang__)
+            #pragma clang loop unroll_count(4)
+        #endif
     for (; i <= count - 4; i += 4)
     {
-        const uint32x4_t x = scalar_a ? ax : arm_nn_mve_load_word_bits(a + i, 0xffff);
-        const uint32x4_t y = scalar_b ? bx : arm_nn_mve_load_word_bits(b + i, 0xffff);
-        const uint32x4_t magnitude = compare_four(x, y, out + i, 0xffff);
-        largest = vmaxq(largest, magnitude);
-        smallest = vminq(smallest, vsubq_n_u32(magnitude, 1));
+        const uint32x4_t x = vreinterpretq_u32_f32(vld1q_f32(a + i));
+        const uint32x4_t y = vreinterpretq_u32_f32(vld1q_f32(b + i));
+        smallest = vminq(smallest, compare_four(x, y, out + i, 0xffff));
     }
     if (i < count)
     {
         const mve_pred16_t p = vctp32q(count - i);
-        const uint32x4_t x = scalar_a ? ax : arm_nn_mve_load_word_bits(a + i, p);
-        const uint32x4_t y = scalar_b ? bx : arm_nn_mve_load_word_bits(b + i, p);
-        const uint32x4_t magnitude = compare_four(x, y, out + i, p);
-        largest = vmaxq_m(largest, largest, magnitude, p);
-        smallest = vminq_m(smallest, smallest, vsubq_n_u32(magnitude, 1), p);
+        const uint32x4_t x = arm_nn_mve_load_word_bits(a + i, p);
+        const uint32x4_t y = arm_nn_mve_load_word_bits(b + i, p);
+        smallest = vminq_m(smallest, smallest, compare_four(x, y, out + i, p), p);
     }
-    // Doubled magnitudes clear the sign. Above infinity the native fast-math
-    // compare can be unordered. Flushing to zero can change the order only
-    // when both magnitudes are below the first normal. Subtracting one maps a
-    // pair of exact zeros to UINT32_MAX so sparse zero runs stay on the fast path.
-    if (vminvq(UINT32_MAX, smallest) >= 0x00ffffffu && vmaxvq(0, largest) <= 0xff000000u)
+    /* VCMP.GT is ordered. Flushing can change its result only when both
+     * exponents are zero and at least one fraction is nonzero. OR keeps
+     * those exponent bits together; shift drops the sign and subtracting
+     * one excludes pairs of exact zeros from the replay. */
+    if (vminvq(UINT32_MAX, smallest) >= 0x00ffffffu)
     {
         return;
     }

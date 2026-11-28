@@ -171,6 +171,36 @@ static void predicates_strides(void)
         TEST_ASSERT_EQUAL_MEMORY(words + 1, out + i, 4);
 }
 
+/* A full vector and a partial vector with each payload acting as the scalar. */
+static void predicates_select_scalar_payload(void)
+{
+    const int32_t length = 7, one = 1, zero = 0;
+    const uint32_t words[] = {0x80000000, 1, 0xff800000, 0x7fc12345, 0x80000001, 0x7f800000, 0};
+    const uint32_t scalar_bits = 0x7f800001, guard = 0x55555555;
+    const bool mask[] = {true, false, false, true, false, true, false};
+    float32_t values[7], scalar, output[9];
+    memcpy(values, words, sizeof(words));
+    memcpy(&scalar, &scalar_bits, sizeof(scalar));
+    for (int scalar_x = 0; scalar_x <= 1; ++scalar_x)
+    {
+        const cmsis_nn_select_v2_params p = {1, &length, &one, scalar_x ? &zero : &one, scalar_x ? &one : &zero};
+        memset(output, 0x55, sizeof(output));
+        TEST_ASSERT_EQUAL(ARM_CMSIS_NN_SUCCESS,
+                          arm_select_v2_f32(mask,
+                                            scalar_x ? &scalar : values,
+                                            scalar_x ? values : &scalar,
+                                            &p,
+                                            output + 1));
+        for (int i = 0; i < length; ++i)
+        {
+            const uint32_t *expected = mask[i] == (bool)scalar_x ? &scalar_bits : words + i;
+            TEST_ASSERT_EQUAL_MEMORY(expected, output + 1 + i, sizeof(*expected));
+        }
+        TEST_ASSERT_EQUAL_MEMORY(&guard, output, sizeof(guard));
+        TEST_ASSERT_EQUAL_MEMORY(&guard, output + 8, sizeof(guard));
+    }
+}
+
 static void predicates_reject(void)
 {
     const cmsis_nn_dims one = {1, 1, 1, 1}, two = {1, 1, 1, 2}, huge = {1, 1, 1, INT32_MAX};
