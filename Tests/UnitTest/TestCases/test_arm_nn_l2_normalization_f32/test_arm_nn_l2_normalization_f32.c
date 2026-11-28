@@ -86,6 +86,14 @@ static void l2_overflow_boundary(void)
     TEST_ASSERT_FLOAT_WITHIN(2e-7f, 0.8659548f, v[1]);
     TEST_ASSERT_EQUAL_HEX32(0, l2_bits(v[2]));
     TEST_ASSERT_EQUAL_HEX32(0, l2_bits(v[3]));
+
+    const uint32_t single_words[] = {0xdf7fffff, 0xdf800000, 0x7f800000, 0xffc12000};
+    memcpy(v, single_words, sizeof(v));
+    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_SUCCESS, arm_nn_l2_normalization_f32(v, 4, 1, v));
+    TEST_ASSERT_EQUAL_HEX32(0xbf800000, l2_bits(v[0]));
+    TEST_ASSERT_EQUAL_HEX32(0x80000000, l2_bits(v[1]));
+    TEST_ASSERT_TRUE((l2_bits(v[2]) & 0x7fffffffu) > 0x7f800000u);
+    TEST_ASSERT_TRUE((l2_bits(v[3]) & 0x7fffffffu) > 0x7f800000u);
 }
 
 static void l2_invalid(void)

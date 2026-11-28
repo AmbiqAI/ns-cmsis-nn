@@ -6,96 +6,152 @@
 #include "arm_nnsupportfunctions.h"
 
 #if ARM_NN_ENABLE_F32
+
 static inline float32_t squared_norm(const float32_t *input, int32_t width)
 {
-    int32_t i = 0;
     #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
-    float32x4_t a = vdupq_n_f32(0), b = a;
-    for (; i <= width - 8; i += 8)
+    float32x4_t sum = vdupq_n_f32(0);
+    for (int32_t n = width / 4; n > 0; --n, input += 4)
     {
-        const float32x4_t x = vld1q_f32(input + i), y = vld1q_f32(input + i + 4);
-        a = vfmaq(a, x, x);
-        b = vfmaq(b, y, y);
+        const float32x4_t v = vld1q_f32(input);
+        sum = vfmaq(sum, v, v);
     }
-    for (; i < width; i += 4)
+    if (width % 4)
     {
-        const float32x4_t x = vld1q_z_f32(input + i, vctp32q(width - i));
-        a = vfmaq(a, x, x);
+        const float32x4_t v = vld1q_z_f32(input, vctp32q(width % 4));
+        sum = vfmaq(sum, v, v);
     }
-    return arm_nn_vec_reduce_add_f32(vaddq(a, b));
+    return arm_nn_vec_reduce_add_f32(sum);
     #else
-    float32_t a = 0, b = 0, c = 0, d = 0;
-    for (; i <= width - 4; i += 4)
+    float32_t sum = 0.0f;
+    for (int32_t n = width / 4; n > 0; --n, input += 4)
     {
-        a += input[i] * input[i];
-        b += input[i + 1] * input[i + 1];
-        c += input[i + 2] * input[i + 2];
-        d += input[i + 3] * input[i + 3];
+        const float32_t a = input[0], b = input[1], c = input[2], d = input[3];
+        sum += a * a;
+        sum += b * b;
+        sum += c * c;
+        sum += d * d;
     }
-    for (; i < width; ++i)
+    for (int32_t i = 0; i < width % 4; ++i)
     {
-        a += input[i] * input[i];
+        sum += input[i] * input[i];
     }
-    return (a + b) + (c + d);
+    return sum;
     #endif
+}
+
+static inline void scale_row(const float32_t *input, float32_t *output, int32_t width, float32_t scale)
+{
+    #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
+    for (int32_t n = width / 4; n > 0; --n, input += 4, output += 4)
+    {
+        vst1q(output, vmulq_n_f32(vld1q_f32(input), scale));
+    }
+    if (width % 4)
+    {
+        const mve_pred16_t p = vctp32q(width % 4);
+        vstrwq_p_f32(output, vmulq_n_f32(vld1q_z_f32(input, p), scale), p);
+    }
+    #else
+    for (int32_t n = width / 4; n > 0; --n, input += 4, output += 4)
+    {
+        const float32_t a = input[0], b = input[1], c = input[2], d = input[3];
+        output[0] = a * scale;
+        output[1] = b * scale;
+        output[2] = c * scale;
+        output[3] = d * scale;
+    }
+    for (int32_t i = 0; i < width % 4; ++i)
+    {
+        output[i] = input[i] * scale;
+    }
+    #endif
+}
+
+/* A positive result is the ordered squared norm. Zero means the entire exceptional row
+ * has already been written. Keep its ordered replay off the normal row path. */
+static __attribute__((noinline, cold)) float32_t normalize_large_row(const float32_t *input,
+                                                                     float32_t *output,
+                                                                     int32_t width)
+{
+    /* Match the unfused reference overflow boundary across targets. */
+    volatile float32_t ordered = 0;
+    for (int32_t i = 0; i < width; ++i)
+    {
+        volatile float32_t square = input[i] * input[i];
+        ordered = ordered + square;
+    }
+    const float32_t sum = ordered;
+    uint32_t bits;
+    arm_nn_copy_word(&bits, &sum);
+    if (bits < 0x7f800000u)
+    {
+        return sum;
+    }
+    for (int32_t i = 0; i < width; ++i)
+    {
+        uint32_t value;
+        arm_nn_copy_word(&value, input + i);
+        const uint32_t result =
+            bits > 0x7f800000u || (value & 0x7fffffffu) >= 0x7f800000u ? 0x7fc00000u : value & 0x80000000u;
+        arm_nn_copy_word(output + i, &result);
+    }
+    return 0.0f;
+}
+
+static inline void normalize_single(const float32_t *input, float32_t *output)
+{
+    uint32_t word;
+    arm_nn_copy_word(&word, input);
+    const uint32_t magnitude = word & 0x7fffffffu;
+    if (magnitude < 0x358637bdu) /* binary32 representation of 1e-6f */
+    {
+        *output = *input * 1e6f;
+        return;
+    }
+    uint32_t result = word & 0x80000000u;
+    if (magnitude < 0x5f800000u) /* 2^64 is the first FP32 value whose square overflows. */
+    {
+        result |= 0x3f800000u;
+    }
+    else if (magnitude >= 0x7f800000u)
+    {
+        result = 0x7fc00000u;
+    }
+    arm_nn_copy_word(output, &result);
 }
 
 arm_cmsis_nn_status
 arm_nn_l2_normalization_f32(const float32_t *input, int32_t num_rows, int32_t row_size, float32_t *output)
 {
     if (!input || !output || num_rows <= 0 || row_size <= 0 ||
-        num_rows > (INT32_MAX / (int32_t)sizeof(float32_t)) / row_size)
+        (uint64_t)(uint32_t)num_rows * (uint32_t)row_size > INT32_MAX / sizeof(float32_t))
     {
         return ARM_CMSIS_NN_ARG_ERROR;
     }
-    for (int32_t row = 0; row < num_rows; ++row)
+    if (row_size == 1)
+    {
+        for (int32_t i = 0; i < num_rows; ++i)
+        {
+            normalize_single(input + i, output + i);
+        }
+        return ARM_CMSIS_NN_SUCCESS;
+    }
+    for (int32_t row = 0; row < num_rows; ++row, input += row_size, output += row_size)
     {
         float32_t sum = squared_norm(input, row_size);
         uint32_t bits;
         arm_nn_copy_word(&bits, &sum);
-        /* Near overflow, a reassociated sum can change finite versus infinite.
-         * Use the unfused LiteRT reference convention for a stable boundary across targets. */
         if (bits >= 0x7f000000u)
         {
-            volatile float32_t ordered = 0;
-            for (int32_t i = 0; i < row_size; ++i)
+            sum = normalize_large_row(input, output, row_size);
+            if (sum == 0.0f)
             {
-                volatile float32_t square = input[i] * input[i];
-                ordered = ordered + square;
-            }
-            sum = ordered;
-            arm_nn_copy_word(&bits, &sum);
-        }
-        if (bits >= 0x7f800000u)
-        {
-            for (int32_t i = 0; i < row_size; ++i)
-            {
-                uint32_t value;
-                arm_nn_copy_word(&value, input + i);
-                const uint32_t result =
-                    bits > 0x7f800000u || (value & 0x7fffffffu) >= 0x7f800000u ? 0x7fc00000u : value & 0x80000000u;
-                arm_nn_copy_word(output + i, &result);
+                continue;
             }
         }
-        else
-        {
-            const float32_t norm = __builtin_sqrtf(sum);
-            const float32_t scale = 1.0f / (norm < 1e-6f ? 1e-6f : norm);
-    #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
-            for (int32_t i = 0; i < row_size; i += 4)
-            {
-                const mve_pred16_t p = vctp32q(row_size - i);
-                vstrwq_p_f32(output + i, vmulq_n_f32(vld1q_z_f32(input + i, p), scale), p);
-            }
-    #else
-            for (int32_t i = 0; i < row_size; ++i)
-            {
-                output[i] = input[i] * scale;
-            }
-    #endif
-        }
-        input += row_size;
-        output += row_size;
+        const float32_t norm = __builtin_sqrtf(sum);
+        scale_row(input, output, row_size, 1.0f / (norm < 1e-6f ? 1e-6f : norm));
     }
     return ARM_CMSIS_NN_SUCCESS;
 }
