@@ -94,6 +94,23 @@ static void l2_overflow_boundary(void)
     TEST_ASSERT_EQUAL_HEX32(0x80000000, l2_bits(v[1]));
     TEST_ASSERT_TRUE((l2_bits(v[2]) & 0x7fffffffu) > 0x7f800000u);
     TEST_ASSERT_TRUE((l2_bits(v[3]) & 0x7fffffffu) > 0x7f800000u);
+
+#if defined(__arm__) && defined(__ARM_FP) && (__ARM_FP != 0)
+    /* Round toward zero saturates a finite product overflow. Compare both traversal paths. */
+    uint32_t saved;
+    __asm volatile("vmrs %0, fpscr" : "=r"(saved) : : "memory");
+    const uint32_t toward_zero = saved | (3u << 22);
+    __asm volatile("vmsr fpscr, %0" : : "r"(toward_zero) : "memory");
+    const float large[2] = {0x1p64f, 0.0f};
+    float singleton = 0.0f, pair[2] = {0};
+    const int single_status = arm_nn_l2_normalization_f32(large, 1, 1, &singleton);
+    const int pair_status = arm_nn_l2_normalization_f32(large, 1, 2, pair);
+    __asm volatile("vmsr fpscr, %0" : : "r"(saved) : "memory");
+    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_SUCCESS, single_status);
+    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_SUCCESS, pair_status);
+    TEST_ASSERT_TRUE(singleton > 0.9f && singleton < 1.1f);
+    TEST_ASSERT_EQUAL_HEX32(l2_bits(pair[0]), l2_bits(singleton));
+#endif
 }
 
 static void l2_invalid(void)

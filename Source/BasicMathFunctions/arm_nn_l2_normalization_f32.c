@@ -109,16 +109,18 @@ static inline void normalize_single(const float32_t *input, float32_t *output)
         *output = *input * 1e6f;
         return;
     }
-    uint32_t result = word & 0x80000000u;
-    if (magnitude < 0x5f800000u) /* 2^64 is the first FP32 value whose square overflows. */
+    if (magnitude < 0x5f800000u) /* Magnitude below 2^64 guarantees a finite square. */
     {
-        result |= 0x3f800000u;
+        const uint32_t result = (word & 0x80000000u) | 0x3f800000u;
+        arm_nn_copy_word(output, &result);
+        return;
     }
-    else if (magnitude >= 0x7f800000u)
+    /* A positive square can saturate to FLT_MAX in a directed rounding mode. */
+    const float32_t sum = normalize_large_row(input, output, 1);
+    if (sum != 0.0f)
     {
-        result = 0x7fc00000u;
+        *output = *input * (1.0f / __builtin_sqrtf(sum));
     }
-    arm_nn_copy_word(output, &result);
 }
 
 arm_cmsis_nn_status
