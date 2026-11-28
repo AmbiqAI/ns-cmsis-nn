@@ -44,6 +44,22 @@ extern "C" {
 #if ARM_NN_ENABLE_F32
 
 /**
+ * @ingroup BasicMath
+ * @brief Normalize each contiguous FP32 row across its final dimension (LiteRT L2_NORMALIZATION).
+ * @param[in] input Row-major input values.
+ * @param[in] num_rows Positive number of rows.
+ * @param[in] row_size Positive number of elements per row. Total tensor bytes must fit INT32_MAX.
+ * @param[out] output Result of the same size. Exact in-place operation or disjoint buffers are supported.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for invalid pointers or geometry.
+ * @note The denominator is max(sqrt(sum(x*x)), 1e-6f). Accumulation and scaling use FP32;
+ * reduction order and reciprocal multiplication can affect rounding. A NaN makes the entire row
+ * NaN. An infinite norm produces signed zeros for finite inputs and NaNs for infinite inputs.
+ * Subnormal arithmetic depends on the target floating-point mode. No scratch is required.
+ */
+arm_cmsis_nn_status
+arm_nn_l2_normalization_f32(const float32_t *input, int32_t num_rows, int32_t row_size, float32_t *output);
+
+/**
  * @ingroup Comparison
  * @brief Ordered IEEE binary32 greater-than comparison with NHWC singleton broadcasting.
  * @param[in] input_1 First operand.

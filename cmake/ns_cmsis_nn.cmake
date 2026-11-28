@@ -149,6 +149,7 @@ function(_ns_cmsis_nn_group_def group out_subdir out_patterns out_extras)
                          "arm_maximum_f32.c"
                          "arm_argmin_f32.c"
                          "arm_argmax_f32.c"
+                         "arm_nn_l2_normalization_f32.c"
                          "arm_nn_mean_f32.c"
                          "arm_reduce_max_f32.c"
                          "arm_reduce_min_f32.c"

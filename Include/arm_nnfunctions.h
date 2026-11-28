@@ -40,6 +40,9 @@
 /** Exact-rational INT8 bilinear resize direct entries are available. */
 #define ARM_NN_HAS_RESIZE_BILINEAR_S8 1
 
+/* Direct row-wise FP32 L2 normalization. */
+#define ARM_NN_HAS_L2_NORMALIZATION_F32 1
+
 /** FP32 ordered GREATER with NHWC broadcasting and bit-preserving strided SELECT_V2. */
 #define ARM_NN_HAS_PREDICATES_F32 1
 
