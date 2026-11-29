@@ -75,7 +75,8 @@ __STATIC_INLINE bool arm_conv_nhwc_use_small_c_f32(const cmsis_nn_conv_params_f3
                                                    const cmsis_nn_dims *filter_dims,
                                                    const cmsis_nn_dims *output_dims)
 {
-    return arm_nn_conv_f32_is_small_c(input_dims, output_dims) &&
+    return (arm_nn_conv_f32_is_small_c(input_dims, output_dims) ||
+            arm_nn_conv_f32_is_small_c_3x3(input_dims, filter_dims, output_dims)) &&
         arm_nn_conv_f32_small_c_coords_ok(&conv_params->stride,
                                           &conv_params->padding,
                                           &conv_params->dilation,
@@ -221,7 +222,7 @@ typedef struct
     uint32x4_t out_offsets; /* lane * output_c */
 } arm_conv_small_c_f32;
 
-/* Direct kernel for fewer input channels than one vector: lanes are output x positions, weights are scalars,
+/* Direct kernel for small input-channel counts: lanes are output x positions, weights are scalars,
  * OC_GROUP output channels accumulate at once. Interior lane groups
  * (every tap in range) load unpredicated -- contiguous for input_c == 1 with stride 1/2/4, gathered otherwise --
  * and store unpredicated; edge and tail groups compare in_x against input_w once per tap column. */
@@ -843,16 +844,16 @@ __STATIC_FORCEINLINE arm_cmsis_nn_status arm_convolve_nhwc_direct_f32_body(const
     return ARM_CMSIS_NN_SUCCESS;
 }
 
-arm_cmsis_nn_status arm_convolve_nhwc_f32(const cmsis_nn_context *ctx,
-                                          const cmsis_nn_conv_params_f32 *conv_params,
-                                          const cmsis_nn_dims *input_dims,
-                                          const float32_t *input_data,
-                                          const cmsis_nn_dims *filter_dims,
-                                          const float32_t *filter_data,
-                                          const cmsis_nn_dims *bias_dims,
-                                          const float32_t *bias_data,
-                                          const cmsis_nn_dims *output_dims,
-                                          float32_t *output_data)
+arm_cmsis_nn_status arm_nn_convolve_single_group_nhwc_f32(const cmsis_nn_context *ctx,
+                                                          const cmsis_nn_conv_params_f32 *conv_params,
+                                                          const cmsis_nn_dims *input_dims,
+                                                          const float32_t *input_data,
+                                                          const cmsis_nn_dims *filter_dims,
+                                                          const float32_t *filter_data,
+                                                          const cmsis_nn_dims *bias_dims,
+                                                          const float32_t *bias_data,
+                                                          const cmsis_nn_dims *output_dims,
+                                                          float32_t *output_data)
 {
     (void)bias_dims;
 
@@ -1255,16 +1256,16 @@ arm_cmsis_nn_status arm_convolve_patch_gemm_nhwc_packed_f32(const cmsis_nn_conte
         ctx, conv_params, input_dims, input_data, filter_dims, filter_data, bias_data, output_dims, output_data, true);
 }
 
-arm_cmsis_nn_status arm_convolve_direct_nhwc_ohwi_f32(const cmsis_nn_context *ctx,
-                                                      const cmsis_nn_conv_params_f32 *conv_params,
-                                                      const cmsis_nn_dims *input_dims,
-                                                      const float32_t *input_data,
-                                                      const cmsis_nn_dims *filter_dims,
-                                                      const float32_t *filter_data,
-                                                      const cmsis_nn_dims *bias_dims,
-                                                      const float32_t *bias_data,
-                                                      const cmsis_nn_dims *output_dims,
-                                                      float32_t *output_data)
+arm_cmsis_nn_status arm_nn_convolve_single_group_direct_nhwc_ohwi_f32(const cmsis_nn_context *ctx,
+                                                                      const cmsis_nn_conv_params_f32 *conv_params,
+                                                                      const cmsis_nn_dims *input_dims,
+                                                                      const float32_t *input_data,
+                                                                      const cmsis_nn_dims *filter_dims,
+                                                                      const float32_t *filter_data,
+                                                                      const cmsis_nn_dims *bias_dims,
+                                                                      const float32_t *bias_data,
+                                                                      const cmsis_nn_dims *output_dims,
+                                                                      float32_t *output_data)
 {
     (void)ctx;
     (void)bias_dims;

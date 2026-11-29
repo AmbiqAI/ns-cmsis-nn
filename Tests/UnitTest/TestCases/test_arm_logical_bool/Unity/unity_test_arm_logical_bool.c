@@ -26,3 +26,6 @@ void test_logical_rejects_without_writes(void) { logical_rejects_without_writes(
 
 void test_logical_reductions(void) { logical_reductions(); }
 void test_logical_reduction_rejects(void) { logical_reduction_rejects(); }
+
+void test_logical_casts_and_count(void) { logical_casts_and_count(); }
+void test_logical_casts_reject(void) { logical_casts_reject(); }

@@ -25,6 +25,8 @@ if (ARM_NN_ENABLE_F32)
                       arm_elementwise_add_f32.c
                       arm_elementwise_sub_f32.c
                       arm_elementwise_mul_f32.c
+                      arm_elementwise_squared_difference_broadcast_f32.c
+                      arm_elementwise_squared_difference_f32.c
                       arm_elementwise_div_f32.c
                       arm_elementwise_sub_broadcast_f32.c
                       arm_elementwise_add_broadcast_f32.c
@@ -33,10 +35,14 @@ if (ARM_NN_ENABLE_F32)
                       arm_maximum_f32.c
                       arm_argmin_f32.c
                       arm_argmax_f32.c
+                      arm_nn_l2_normalization_f32.c
                       arm_nn_mean_f32.c
                       arm_reduce_max_f32.c
                       arm_reduce_min_f32.c
+                      arm_reduce_max_tflite_f32.c
+                      arm_reduce_min_tflite_f32.c
                       arm_reduce_sum_f32.c
+                      arm_nn_sincos_f32.c
                       arm_nn_sqrt_f32.c
                       arm_rsqrt_f32.c)
 endif()
@@ -47,6 +53,7 @@ if (ARM_NN_ENABLE_F16)
                       arm_elementwise_add_fp16.c
                       arm_elementwise_add_f16.c
                       arm_elementwise_sub_f16.c
+                      arm_elementwise_squared_difference_broadcast_f16.c
                       arm_elementwise_squared_difference_f16.c
                       arm_elementwise_mul_f16.c
                       arm_elementwise_div_f16.c
@@ -60,7 +67,10 @@ if (ARM_NN_ENABLE_F16)
                       arm_nn_mean_f16.c
                       arm_reduce_max_f16.c
                       arm_reduce_min_f16.c
+                      arm_reduce_max_tflite_f16.c
+                      arm_reduce_min_tflite_f16.c
                       arm_reduce_sum_f16.c
+                      arm_nn_sincos_f16.c
                       arm_nn_sqrt_f16.c
                       arm_rsqrt_f16.c)
 endif()

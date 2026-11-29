@@ -160,12 +160,41 @@ static inline unsigned clz_u32(unsigned long mask)
     #endif
 #endif
 
+#include <stdint.h>
+#include <string.h>
+
+/* Both pointers address aligned 32-bit tensor elements. Retain word accesses even
+ * on cores without unaligned loads and in freestanding builds. */
+__STATIC_FORCEINLINE void arm_nn_copy_word(void *dst, const void *src)
+{
+#if defined(__GNUC__) || defined(__clang__)
+    __builtin_memcpy(__builtin_assume_aligned(dst, __alignof__(uint32_t)),
+                     __builtin_assume_aligned(src, __alignof__(uint32_t)),
+                     sizeof(uint32_t));
+#else
+    memcpy(dst, src, sizeof(uint32_t));
+#endif
+}
+
 #ifdef __cplusplus
 // Arm MVE intrinsics provide C++ overloads and must not inherit C linkage.
 extern "C++" {
 #endif
 #if defined(__ARM_FEATURE_MVE) && (((__ARM_FEATURE_MVE & 3) == 3) || (__ARM_FEATURE_MVE & 1))
     #include <arm_mve.h>
+// A vctp32q predicate enables all four bytes of each live word. Byte accesses preserve
+// the object representation even when Zephyr and the MVE intrinsics use different
+// underlying types for uint32_t. The integer load also preserves FP subnormal bit tests.
+__STATIC_FORCEINLINE uint32x4_t arm_nn_mve_load_word_bits(const void *src, mve_pred16_t p)
+{
+    return vreinterpretq_u32_u8(vldrbq_z_u8((const uint8_t *)src, p));
+}
+
+__STATIC_FORCEINLINE void arm_nn_mve_store_word_bits(void *dst, uint32x4_t bits, mve_pred16_t p)
+{
+    vstrbq_p_u8((uint8_t *)dst, vreinterpretq_u8_u32(bits), p);
+}
+
     // GCC 15/Zephyr compatibility shim
     #if defined(__ZEPHYR__) && defined(__GNUC__) && !defined(__clang__) && (__GNUC__ >= 15)
         #define vldrwq_s32(base) vldrwq_s32((const long int *)(base))
@@ -194,8 +223,10 @@ extern "C++" {
 // as __GNUC__ is defined by non-GCC compilers as well
 
 /* Common intrinsics for all architectures */
+// A clang without ACLE (a host build) has no __clz: <arm_acle.h> is included only for Arm targets above, so it takes
+// the __GNUC__ inline below instead.
 #if (defined(__ARMCC_VERSION) && (__ARMCC_VERSION >= 6010050)) || defined(__ICCARM__) ||                               \
-    (defined(__clang__) && !defined(__ARMCC_VERSION))
+    (defined(__clang__) && !defined(__ARMCC_VERSION) && (defined(__ARM_ARCH) || defined(__ARM_ACLE)))
     #define CLZ __clz
 #elif defined(__GNUC__)
 /**

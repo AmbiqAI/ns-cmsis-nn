@@ -44,6 +44,86 @@ extern "C" {
 #if ARM_NN_ENABLE_F32
 
 /**
+ * @ingroup groupElementwise
+ * @brief Compute both sine and cosine of each FP32 angle in radians.
+ * @param[in] input Contiguous FP32 angles. May exactly alias either output.
+ * @param[out] sine Sine values, one per input angle.
+ * @param[out] cosine Cosine values, one per input angle. Output ranges must be disjoint.
+ * @param[in] block_size Positive element count. Each array's byte size must fit INT32_MAX.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for null pointers, identical outputs or invalid count.
+ * @note Partial overlaps are unsupported. No caller scratch is required. Signed zero is preserved for sine,
+ * and its cosine is one. Nonfinite angles produce two quiet NaNs. Large finite angles use platform libm.
+ */
+arm_cmsis_nn_status arm_nn_sincos_f32(const float32_t *input, float32_t *sine, float32_t *cosine, int32_t block_size);
+
+/**
+ * @ingroup Reduction
+ * @brief Normalize each contiguous FP32 row across its final dimension (LiteRT L2_NORMALIZATION).
+ * @param[in] input Row-major input values.
+ * @param[in] num_rows Positive number of rows.
+ * @param[in] row_size Positive number of elements per row. Total tensor bytes must fit INT32_MAX.
+ * @param[out] output Result of the same size. Exact in-place operation or disjoint buffers are supported.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for invalid pointers or geometry.
+ * @note The denominator is max(sqrt(sum(x*x)), 1e-6f). Accumulation and scaling use FP32;
+ * reduction order and reciprocal multiplication can affect rounding. For a one-element row whose
+ * magnitude is in [1e-6f, 2^64), the normalized result is exactly +1 or -1.
+ * A NaN makes the entire row
+ * NaN. An infinite norm produces signed zeros for finite inputs and NaNs for infinite inputs.
+ * Near overflow, products and additions are rounded separately in input order, as in the
+ * unfused LiteRT reference. A fused reference can classify a boundary row differently.
+ * Subnormal arithmetic depends on the target floating-point mode. No scratch is required.
+ */
+arm_cmsis_nn_status
+arm_nn_l2_normalization_f32(const float32_t *input, int32_t num_rows, int32_t row_size, float32_t *output);
+
+/**
+ * @ingroup Comparison
+ * @brief Convert a contiguous Boolean mask to binary32 +0.0 or +1.0.
+ * @param[in] input Contiguous valid C bool objects (one-byte 0/1 on Arm).
+ * @param[out] output Contiguous result with count elements, disjoint from the input.
+ * @param[in] count Positive number of elements, at most INT32_MAX / 4.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for null pointers or invalid count.
+ * @note No caller scratch is required.
+ */
+arm_cmsis_nn_status arm_nn_cast_bool_f32(const bool *input, float32_t *output, int32_t count);
+
+/**
+ * @ingroup Comparison
+ * @brief Ordered IEEE binary32 greater-than comparison with NHWC singleton broadcasting.
+ * @param[in] input_1 First operand.
+ * @param[in] input_1_dims Positive NHWC shape of the first operand.
+ * @param[in] input_2 Second operand.
+ * @param[in] input_2_dims Positive NHWC shape of the second operand.
+ * @param[out] output Contiguous Boolean mask, disjoint from both input tensors and all three dimension structures.
+ * @param[in] output_dims Exact broadcast shape. Its element count must fit INT32_MAX / 4.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR.
+ * @note NaNs compare false, both zero signs compare equal, and subnormal inputs retain their order. No scratch.
+ */
+arm_cmsis_nn_status arm_greater_f32(const float32_t *input_1,
+                                    const cmsis_nn_dims *input_1_dims,
+                                    const float32_t *input_2,
+                                    const cmsis_nn_dims *input_2_dims,
+                                    bool *output,
+                                    const cmsis_nn_dims *output_dims);
+
+/**
+ * @ingroup Select
+ * @brief Copy selected FP32 storage bits, preserving signed zero, subnormals and NaN payloads.
+ * @param[in] condition Boolean mask.
+ * @param[in] x Payload selected when the mask is true.
+ * @param[in] y Payload selected when the mask is false.
+ * @param[in] params Rank 1..8, positive output extents and nonnegative element strides. Zero strides broadcast.
+ * @param[out] output Contiguous result disjoint from the condition, payloads, params, shape and stride arrays.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR.
+ * @note Output and addressed input byte counts must fit INT32_MAX. Caller provides the addressed storage. No scratch.
+ */
+arm_cmsis_nn_status arm_select_v2_f32(const bool *condition,
+                                      const float32_t *x,
+                                      const float32_t *y,
+                                      const cmsis_nn_select_v2_params *params,
+                                      float32_t *output);
+
+/**
  * @addtogroup NNConv
  * @{
  */
@@ -179,10 +259,14 @@ arm_cmsis_nn_status arm_depthwise_conv_wrapper_f32(const cmsis_nn_context *ctx,
  *       at least CONVERT_DW_CONV_WITH_ONE_INPUT_CH_AND_OUTPUT_CH_ABOVE_THRESHOLD output channels can run as a regular
  *       convolution, which needs the repacked filter, `ROUND_UP(output_dims->c, 4) * filter_dims->h *
  *       filter_dims->w * sizeof(float32_t)` bytes (`ROUND_UP(output_dims->c, 8)` and `sizeof(float16_t)` for
- *       `_f16`), plus `arm_convolve_wrapper_f32_get_buffer_size` (`_f16`) for that convolution. The query reserves
- *       that for every such layer; one an exact-shape specialization takes first runs without it, so the size is an
+ *       `_f16`), plus `arm_convolve_wrapper_f32_get_buffer_size` for that convolution. For `_f16`, the added
+ *       workspace is the larger of `arm_convolve_wrapper_f16_get_buffer_size` and one patch row of
+ *       `filter_dims->h * filter_dims->w * sizeof(float16_t)` bytes. The query reserves that for every such layer;
+ *       one an exact-shape specialization takes first runs without it, so the size is an
  *       upper bound there. Every other layer -- the `ch_mult == 1` direct kernel and the generic kernel -- runs
- *       without scratch and the query returns 0 (AmbiqAI/ns-cmsis-nn#448, #625).
+ *       without scratch and the query returns 0 (AmbiqAI/ns-cmsis-nn#448, #625). For `_f16` the convolution route
+ *       serves the `_acc16` entries; the default entries' one-input-channel kernel reads none of this ctx but takes
+ *       the route only when ctx holds it, and otherwise runs the generic kernel (#830).
  *
  * @return Required buffer size in bytes, or 0 when no scratch buffer is needed.
  */
@@ -222,20 +306,27 @@ int32_t arm_depthwise_conv_wrapper_f32_get_buffer_size(const cmsis_nn_dw_conv_pa
  * @param[in]     conv_params Convolution parameters (stride, padding, dilation and activation clamp).
  * @param[in]     input_dims  Input tensor dimensions. Format: [N, H, W, C_IN].
  * @param[in]     input_data  Pointer to the input tensor data.
- * @param[in]     filter_dims Filter tensor dimensions. Format: [C_OUT, HK, WK, C_IN].
+ * @param[in]     filter_dims Filter tensor dimensions.
  * @param[in]     filter_data Pointer to the filter tensor data.
  * @param[in]     bias_dims   Bias tensor dimensions. Format: [C_OUT].
  * @param[in]     bias_data   Optional bias tensor data.
  * @param[in]     output_dims Output tensor dimensions. Format: [N, H, W, C_OUT].
  * @param[out]    output_data Pointer to the output tensor data.
  *
+ * Standard filters use `[C_OUT, H_K, W_K, C_IN / groups]` layout. The group count is inferred as
+ * `input_dims->c / filter_dims->c`; both input and output channels must be divisible by it. Grouped convolution
+ * supports arbitrary stride, dilation and padding and uses no scratch buffer. When `groups > 1`, `filter_dims->n`
+ * must equal `C_OUT`, spatial dimensions must be non-negative, kernel extents must be positive, and input and output
+ * batches must match. Matching zero batches or zero output spatial extents select a successful no-op.
+ *
  * @note When `conv_params->weight_format` is set to
- *       `ARM_NN_WEIGHT_FORMAT_NT_N_PACKED`, every convolution path, including
+ *       `ARM_NN_WEIGHT_FORMAT_NT_N_PACKED`, every single-group convolution path, including
  *       the 1xN kernels and the generic fallback that runs without scratch,
  *       interprets @p filter_data as an already prepacked `NTxN` RHS buffer
- *       instead of the standard public filter layout.
+ *       instead of the standard public filter layout. Packed weights are supported only when `groups == 1`.
  *
- * @return `ARM_CMSIS_NN_SUCCESS` on success or `ARM_CMSIS_NN_ARG_ERROR` on invalid arguments.
+ * @return `ARM_CMSIS_NN_SUCCESS` on success, `ARM_CMSIS_NN_ARG_ERROR` for invalid grouped-channel parameters, or
+ *         `ARM_CMSIS_NN_NO_IMPL_ERROR` when grouped convolution is requested with packed weights.
  */
 arm_cmsis_nn_status arm_convolve_nhwc_f32(const cmsis_nn_context *ctx,
                                           const cmsis_nn_conv_params_f32 *conv_params,
@@ -263,13 +354,18 @@ arm_cmsis_nn_status arm_convolve_nhwc_f32(const cmsis_nn_context *ctx,
  * @param[out]    output_data Pointer to the output tensor data.
  * @param[in]     layout      Tensor layout selector. Current float APIs require `ARM_NN_LAYOUT_NHWC`.
  *
+ * Standard filters use `[C_OUT, H_K, W_K, C_IN / groups]` layout. The group count is inferred as
+ * `input_dims->c / filter_dims->c`; both input and output channels must be divisible by it. Grouped convolution
+ * uses no scratch buffer.
+ *
  * @note When `conv_params->weight_format` is set to
- *       `ARM_NN_WEIGHT_FORMAT_NT_N_PACKED`, every convolution path, including
+ *       `ARM_NN_WEIGHT_FORMAT_NT_N_PACKED`, every single-group convolution path, including
  *       the 1xN kernels and the generic fallback that runs without scratch,
  *       interprets @p filter_data as an already prepacked `NTxN` RHS buffer
- *       instead of the standard public filter layout.
+ *       instead of the standard public filter layout. Packed weights are supported only when `groups == 1`.
  *
- * @return `ARM_CMSIS_NN_SUCCESS` on success or `ARM_CMSIS_NN_ARG_ERROR` on invalid arguments.
+ * @return `ARM_CMSIS_NN_SUCCESS` on success, `ARM_CMSIS_NN_ARG_ERROR` on invalid arguments, or
+ *         `ARM_CMSIS_NN_NO_IMPL_ERROR` when grouped convolution is requested with packed weights.
  */
 arm_cmsis_nn_status arm_convolve_f32(const cmsis_nn_context *ctx,
                                      const cmsis_nn_conv_params_f32 *conv_params,
@@ -290,14 +386,21 @@ arm_cmsis_nn_status arm_convolve_f32(const cmsis_nn_context *ctx,
  * @param[in]     conv_params Convolution parameters (stride, padding, dilation and activation clamp).
  * @param[in]     input_dims  Input tensor dimensions. Format: [N, H, W, C_IN].
  * @param[in]     input_data  Pointer to the input tensor data.
- * @param[in]     filter_dims Filter tensor dimensions. Format: [C_OUT, HK, WK, C_IN].
+ * @param[in]     filter_dims Filter tensor dimensions.
  * @param[in]     filter_data Pointer to the filter tensor data.
  * @param[in]     bias_dims   Bias tensor dimensions. Format: [C_OUT].
  * @param[in]     bias_data   Optional bias tensor data.
  * @param[in]     output_dims Output tensor dimensions. Format: [N, H, W, C_OUT].
  * @param[out]    output_data Pointer to the output tensor data.
  *
- * @return `ARM_CMSIS_NN_SUCCESS` on success or `ARM_CMSIS_NN_ARG_ERROR` on invalid arguments.
+ * Standard filters use `[C_OUT, H_K, W_K, C_IN / groups]` layout. The group count is inferred as
+ * `input_dims->c / filter_dims->c`; both input and output channels must be divisible by it. Grouped convolution
+ * supports arbitrary stride, dilation and padding and uses no scratch buffer.
+ *
+ * @note Packed weights are supported only when `groups == 1`.
+ *
+ * @return `ARM_CMSIS_NN_SUCCESS` on success, `ARM_CMSIS_NN_ARG_ERROR` on invalid arguments, or
+ *         `ARM_CMSIS_NN_NO_IMPL_ERROR` when grouped convolution is requested with packed weights.
  */
 arm_cmsis_nn_status arm_convolve_wrapper_f32(const cmsis_nn_context *ctx,
                                              const cmsis_nn_conv_params_f32 *conv_params,
@@ -729,7 +832,7 @@ arm_cmsis_nn_status arm_convolve_1d_k3_nhwc_packed_f32(const cmsis_nn_context *c
                                                        float32_t *output_data);
 
 /**
- * @brief Basic float32 direct convolution for fewer input channels than one vector.
+ * @brief Basic float32 direct convolution for small input-channel counts.
  *
  * The small-C route of arm_convolve_f32() and arm_convolve_f16(), as a direct entry. Lanes are output x positions and
  * weights are scalars.
@@ -753,10 +856,14 @@ arm_cmsis_nn_status arm_convolve_1d_k3_nhwc_packed_f32(const cmsis_nn_context *c
  *                <code>ARM_CMSIS_NN_SUCCESS</code> - Successful operation
  *
  * @details
- *    - Gate: arm_nn_conv_f32_is_small_c for float32, arm_nn_conv_f16_is_small_c for float16. Either filter
- *      format; the format changes only the weight stride inside one kernel. No scratch.
+ *    - Gate: arm_nn_conv_f32_is_small_c or arm_nn_conv_f32_is_small_c_3x3 for float32, subject to
+ *      arm_nn_conv_f32_small_c_coords_ok; arm_nn_conv_f16_is_small_c for float16. Either filter format;
+ *      the format changes only the weight stride inside one kernel. No scratch. The additional float32
+ *      region uses 3x3 filters, four input channels, at most eight output channels and at least four output columns.
  *    - arm_convolve_small_c_nhwc_f16() takes the same arguments and return codes. It accumulates in float32, the
- *      kernel both arm_convolve_f16() and arm_convolve_f16_acc16() run on this route.
+ *      kernel both arm_convolve_f16() and arm_convolve_f16_acc16() run on this route. For 3x3 filters,
+ *      2..3 input channels and output height/width >= 32, it caches two channels of weights in a fixed
+ *      216-byte stack buffer. Other admitted shapes use the uncached kernel. Neither path needs caller scratch.
  */
 arm_cmsis_nn_status arm_convolve_small_c_nhwc_f32(const cmsis_nn_context *ctx,
                                                   const cmsis_nn_conv_params_f32 *conv_params,
@@ -789,15 +896,14 @@ arm_cmsis_nn_status arm_convolve_small_c_nhwc_f32(const cmsis_nn_context *ctx,
  * @param[out]     output_data    Output data pointer. Data type: float32
  *
  * @return     The function returns one of the following
- *                <code>ARM_CMSIS_NN_ARG_ERROR</code> - conv_params, a dimension or a data pointer other than
- *                                                      bias_data is NULL,
- *                                                      or ctx, ctx->buf is NULL or ctx->size is below one patch row
+ *                <code>ARM_CMSIS_NN_ARG_ERROR</code> - invalid arguments, unequal input and filter depth,
+ *                                                      or insufficient scratch for a patch row
  *                <code>ARM_CMSIS_NN_NO_IMPL_ERROR</code> - the filter format is not the entry's; nothing is written
  *                <code>ARM_CMSIS_NN_SUCCESS</code> - Successful operation
  *
  * @details
- *    - Valid for any NHWC layer. The router takes it when arm_nn_conv_flt_is_patch_gemm holds and ctx
- *      holds one patch row; unlike the router, the entry does not fall back to the direct route.
+ *    - Requires one group. The router selects this entry when arm_nn_conv_flt_is_patch_gemm holds
+ *      and ctx holds one patch row. This entry requires scratch for every nonempty layer.
  *    - The _ohwi_ entry takes ARM_NN_WEIGHT_FORMAT_STANDARD filters and the _packed_ entry
  *      ARM_NN_WEIGHT_FORMAT_NT_N_PACKED filters; each returns <code>ARM_CMSIS_NN_NO_IMPL_ERROR</code> for the other
  *      format, so that an image links only the kernel for its format.
@@ -840,7 +946,7 @@ arm_cmsis_nn_status arm_convolve_patch_gemm_nhwc_packed_f32(const cmsis_nn_conte
  * @param[in]      conv_params    Convolution parameters: stride, padding, dilation, activation and weight_format
  * @param[in]      input_dims     Input (activation) tensor dimensions. Format: [N, H, W, C_IN]
  * @param[in]      input_data     Input (activation) data pointer. Data type: float32
- * @param[in]      filter_dims    Filter tensor dimensions. Format: [C_OUT, HK, WK, C_IN]
+ * @param[in]      filter_dims    Filter tensor dimensions. Format: [C_OUT, HK, WK, filter depth]
  * @param[in]      filter_data    Filter data pointer, in the format the entry names. Data type: float32
  * @param[in]      bias_dims      Bias tensor dimensions. Format: [C_OUT]. Unused
  * @param[in]      bias_data      Bias data pointer, or NULL for no bias. Data type: float32
@@ -854,12 +960,14 @@ arm_cmsis_nn_status arm_convolve_patch_gemm_nhwc_packed_f32(const cmsis_nn_conte
  *                <code>ARM_CMSIS_NN_SUCCESS</code> - Successful operation
  *
  * @details
- *    - Valid for any NHWC layer. No scratch.
+ *    - No scratch. Filter depth equals C_IN unless the entry supports grouped OHWI filters.
+ *      arm_convolve_direct_nhwc_ohwi_f32() accepts filter depth C_IN / groups when groups divides C_OUT.
+ *      All packed entries require one group.
  *    - The _ohwi_ entry takes ARM_NN_WEIGHT_FORMAT_STANDARD filters and the _packed_ entry
  *      ARM_NN_WEIGHT_FORMAT_NT_N_PACKED filters; each returns <code>ARM_CMSIS_NN_NO_IMPL_ERROR</code> for the other
  *      format, so that an image links only the kernel for its format.
- *    - The float16 entries of the same name take the same arguments and return codes;
- *      the _f16 entry accumulates as arm_convolve_f16() does and the _f16_acc16 entry as
+ *    - Float16 entries use the full input depth unless their individual contract specifies grouped support.
+ *      The _f16 entry accumulates as arm_convolve_f16() does and the _f16_acc16 entry as
  *      arm_convolve_f16_acc16() does.
  */
 arm_cmsis_nn_status arm_convolve_direct_nhwc_ohwi_f32(const cmsis_nn_context *ctx,
@@ -1031,6 +1139,12 @@ arm_cmsis_nn_status arm_nn_activation_f32(const float32_t *input,
  * onto the input (TensorFlow Lite semantics): each alpha dimension must equal
  * the matching input dimension or 1.
  *
+ * With FPSCR.FZ clear, subnormal inputs, alphas and products are exact: the MVE path, whose arithmetic flushes them
+ * whatever FPSCR.FZ holds, redoes such lanes on the scalar FPU (#873), so it matches the scalar path bit for bit,
+ * NaN payloads aside, under either FPSCR.FZ with round-to-nearest (MVE always rounds to nearest; the scalar path
+ * follows FPSCR.RMode). An ARM_MATH_AUTOVECTORIZE build runs the C loop instead, which the
+ * compiler may vectorize into the flushing MVE instructions.
+ *
  * @param[in]  input_dims   Input tensor dimensions. Must equal output_dims.
  * @param[in]  input        Pointer to the input tensor.
  * @param[in]  alpha_dims   Alpha tensor dimensions.
@@ -1161,6 +1275,66 @@ arm_cmsis_nn_status arm_elementwise_sub_f32(const float32_t *input_1_vect,
                                             float32_t out_activation_min,
                                             float32_t out_activation_max,
                                             int32_t block_size);
+
+/**
+ * @brief Elementwise squared difference of contiguous FP32 vectors.
+ *
+ * Computes (input_1 - input_2) squared, rounding the subtraction to FP32 before
+ * multiplication. No activation clamp, broadcasting or scratch is used. NaNs
+ * propagate (payload unspecified); infinite differences yield positive infinity.
+ * Overflow yields positive infinity under round-to-nearest. Scalar arithmetic
+ * follows the active floating-point controls. MVE arithmetic uses
+ * round-to-nearest and flushes FP32 subnormal operands and results regardless
+ * of FPSCR (StandardFPSCRValue); with FPSCR.FZ clear, the MVE path redoes the
+ * lanes whose square it flushed on the scalar FPU. At round-to-nearest the MVE
+ * path therefore gives the scalar path's result with FZ set or clear,
+ * subnormal squares included; under another rounding mode only redone lanes
+ * follow it. With FZ clear, an in-place call checks every block, and a call
+ * with a separate output that meets a nonzero difference below 2^-63 makes a
+ * second, block-by-block pass. Automatic vectorization
+ * (ARM_MATH_AUTOVECTORIZE) has no redo and may mix flushed vector lanes with
+ * scalar tails; set scalar round-to-nearest and FZ=1 when consistent results
+ * are required there. Equal finite operands produce positive zero.
+ *
+ * Buffers must be naturally aligned and hold block_size elements. Output may
+ * exactly equal either input; other partial overlaps are unsupported. Null
+ * pointers, nonpositive counts and byte counts above INT32_MAX are rejected
+ * before writing output.
+ *
+ * @param[in] input_1_vect First input vector.
+ * @param[in] input_2_vect Second input vector.
+ * @param[out] output Output vector.
+ * @param[in] block_size Number of elements (1..INT32_MAX / sizeof(float32_t)).
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR.
+ */
+arm_cmsis_nn_status arm_elementwise_squared_difference_f32(const float32_t *input_1_vect,
+                                                           const float32_t *input_2_vect,
+                                                           float32_t *output,
+                                                           int32_t block_size);
+
+/**
+ * @brief Elementwise squared difference with NHWC broadcasting, without scratch or an activation clamp.
+ *
+ * Each axis must match or have extent 1 in one operand. At round-to-nearest, arithmetic follows
+ * arm_elementwise_squared_difference_f32 on expanded inputs, including its floating-point mode requirements.
+ * NaN payloads are unspecified. The output must be disjoint from both inputs.
+ *
+ * @param[in] input_1_data First contiguous NHWC input.
+ * @param[in] input_1_dims First input shape.
+ * @param[in] input_2_data Second contiguous NHWC input.
+ * @param[in] input_2_dims Second input shape.
+ * @param[out] output_data Contiguous NHWC output.
+ * @param[in] output_dims Per-axis maximum of the input shapes.
+ * @return ARM_CMSIS_NN_SUCCESS, or ARM_CMSIS_NN_ARG_ERROR for null pointers, nonpositive or
+ * incompatible dimensions, an incorrect output shape, or an output larger than INT32_MAX bytes.
+ * Nothing is written on error.
+ */
+arm_cmsis_nn_status arm_elementwise_squared_difference_broadcast_f32(const float32_t *input_1_data,
+                                                                     const cmsis_nn_dims *input_1_dims,
+                                                                     const float32_t *input_2_data,
+                                                                     const cmsis_nn_dims *input_2_dims,
+                                                                     float32_t *output_data,
+                                                                     const cmsis_nn_dims *output_dims);
 
 /**
  * @brief Elementwise absolute value.
@@ -1295,13 +1469,30 @@ arm_cmsis_nn_status arm_elementwise_mul_f32(const float32_t *input_1_vect,
 /**
  * @ingroup StridedSlice
  * @brief Strided slice for float32 data (pure copy, TensorFlow Lite compatible).
+ *
+ * Reads element i of input axis a at begin_dims[a] + i * stride_dims[a], for i from 0 to output_dims[a] - 1, and
+ * writes the elements contiguously in N, H, W, C order: output_dims->n * h * w * c elements in all. Every argument
+ * is per input axis, in input axis order [N, H, W, C], after the caller pads a lower-rank slice to 4-D.
+ *
+ * output_dims holds the number of elements to read on each input axis. That is the output tensor's shape only when
+ * no axis is removed: for an axis that TFLite's shrink_axis_mask removes, or any slice whose output rank is below
+ * the input rank, pass 1 at that axis's position, not the output tensor's shape padded to 4-D. TFLM's
+ * strided_slice::StridedSliceStartForAxis() and StridedSliceEndForAxis() give the per-axis begin and end the counts
+ * follow from. Example: input [2, 3, 4] sliced x[:, 1, :] (shrink axis 1) is input_dims {1, 2, 3, 4}, begin_dims
+ * {0, 0, 1, 0}, stride_dims {1, 1, 1, 1} and output_dims {1, 2, 1, 4}; the output tensor's padded shape
+ * {1, 1, 2, 4} would read rows 1 and 2 of batch 0 instead, and still return ARM_CMSIS_NN_SUCCESS.
+ *
+ * Every visited index must lie inside input_dims, and the output buffer must hold the elements read; neither is
+ * checked. An empty slice (a count of 0 on some axis) is rejected, so the caller skips it before the call.
+ *
  * @param[in]  input_data   Pointer to input tensor.
  * @param[out] output_data  Pointer to output tensor.
- * @param[in]  input_dims   Input tensor dimensions.
- * @param[in]  begin_dims   Begin dimensions for slicing.
- * @param[in]  stride_dims  Stride dimensions for slicing.
- * @param[in]  output_dims  Output tensor dimensions.
- * @return     ARM_CMSIS_NN_SUCCESS on success.
+ * @param[in]  input_dims   Input tensor dimensions, each at least 1.
+ * @param[in]  begin_dims   Index of the first element read on each input axis.
+ * @param[in]  stride_dims  Step between elements read on each input axis, nonzero; negative walks backwards.
+ * @param[in]  output_dims  Number of elements to read on each input axis, each at least 1 (see above).
+ * @return     ARM_CMSIS_NN_SUCCESS, or ARM_CMSIS_NN_ARG_ERROR when a pointer is NULL, an input_dims or output_dims
+ *             value is less than 1, or a stride_dims value is 0.
  */
 arm_cmsis_nn_status arm_strided_slice_f32(const float32_t *input_data,
                                           float32_t *output_data,
@@ -1894,6 +2085,26 @@ void arm_reshape_f32(const float32_t *input, float32_t *output, uint32_t total_s
  */
 
 /**
+ * @ingroup Reshape
+ * @brief Bilinear resize of a float32 NHWC tensor with FP32 interpolation.
+ * @param[in] resize_params Default, aligned-corners or half-pixel coordinates. The two flags are mutually exclusive.
+ * @param[in] input_dims Positive input N,H,W,C. Total byte count must fit INT32_MAX.
+ * @param[in] input_data Input tensor, disjoint from output_data.
+ * @param[in] output_dims Positive output N,H,W,C with matching N and C. Total byte count must fit INT32_MAX.
+ * @param[out] output_data Contiguous output tensor. Caller provides the declared capacity.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for invalid pointers, shapes or options.
+ * @note Samples are clamped at the image boundary. Exact sample locations and identity resizes copy storage bits.
+ *       Finite inputs use FP32 weights and accumulation. Outputs saturate at the finite FP32 limits.
+ *       Rounding, contraction and subnormal handling depend on the build and target.
+ *       Exceptional values in interpolated samples have no bitwise guarantee. No scratch buffer or heap allocation.
+ */
+arm_cmsis_nn_status arm_resize_bilinear_f32(const cmsis_nn_resize_params *resize_params,
+                                            const cmsis_nn_dims *input_dims,
+                                            const float32_t *input_data,
+                                            const cmsis_nn_dims *output_dims,
+                                            float32_t *output_data);
+
+/**
  * @brief Scratch size in bytes for arm_resize_nearest_neighbor_f32() / arm_resize_nearest_neighbor_f16().
  *
  * The kernels precompute one int32_t input index per output row and per output column, so the requirement is
@@ -2355,12 +2566,19 @@ int32_t arm_gru_unidirectional_f32_temp1_get_buffer_size(const cmsis_nn_gru_para
 /**
  * @brief Softmax using the float-native API signature.
  *
+ * Each row is normalized independently, and input values never affect the return status at any
+ * optimization or floating-point mode. In a row that also holds a finite entry, a -Inf entry gets a
+ * small probability that is not guaranteed to be exactly 0 (the scalar exponential clamps its
+ * argument). A row holding NaN or +Inf, or only -Inf entries, yields unspecified output values for
+ * that row; every other row is still computed.
+ *
  * @param[in]  input    Pointer to the input matrix stored as @p num_rows rows of @p row_size values.
  * @param[in]  num_rows Number of rows in the input matrix.
  * @param[in]  row_size Number of columns per row.
  * @param[out] output   Pointer to the output matrix.
  *
- * @return `ARM_CMSIS_NN_SUCCESS` on success or `ARM_CMSIS_NN_ARG_ERROR` on invalid arguments.
+ * @return `ARM_CMSIS_NN_SUCCESS` on success or `ARM_CMSIS_NN_ARG_ERROR` on invalid arguments
+ *         (NULL pointer, @p num_rows < 1 or @p row_size < 1); on error nothing is written.
  */
 arm_cmsis_nn_status arm_softmax_f32(const float32_t *input, int32_t num_rows, int32_t row_size, float32_t *output);
 
@@ -2526,6 +2744,58 @@ arm_cmsis_nn_status arm_reduce_min_f32(const float32_t *input_data,
 
 /**
  * @ingroup Reduction
+ * @brief Reduces a f32 NHWC tensor to its maximum along a binary axis mask, with TFLite REDUCE_MAX results.
+ *
+ * Bit-exact with TFLM's reference_ops::ReduceGeneric with init = numeric_limits<float>::lowest() and the reducer
+ * `in > current ? in : current`, for every input: the reduction starts from -FLT_MAX (0xff7fffff), a NaN never
+ * replaces the running value (so a window of NaNs, or of -Inf only, gives the start value), an empty
+ * reduced domain gives the start value, and a zero mask folds each element into the start value rather than
+ * copying it. Otherwise as @ref arm_reduce_max_f32, values are selected without floating-point arithmetic,
+ * equal numeric values retain the first input in row-major order including zero signs, and scalar and MVE
+ * paths agree independently of FP controls. The arguments and their checks are those of
+ * @ref arm_reduce_max_f32. Refs #870.
+ *
+ * @param[in] input_data Input tensor.
+ * @param[in] input_dims Four NHWC extents.
+ * @param[in] axis_dims Four binary reduction flags.
+ * @param[out] output_data Output tensor.
+ * @param[in] output_dims NHWC output shape with reduced axes retained as 1.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR before any output write.
+ */
+arm_cmsis_nn_status arm_reduce_max_tflite_f32(const float32_t *input_data,
+                                              const cmsis_nn_dims *input_dims,
+                                              const cmsis_nn_dims *axis_dims,
+                                              float32_t *output_data,
+                                              const cmsis_nn_dims *output_dims);
+
+/**
+ * @ingroup Reduction
+ * @brief Reduces a f32 NHWC tensor to its minimum along a binary axis mask, with TFLite REDUCE_MIN results.
+ *
+ * Bit-exact with TFLM's reference_ops::ReduceGeneric with init = numeric_limits<float>::max() and the reducer
+ * `in < current ? in : current`, for every input: the reduction starts from +FLT_MAX (0x7f7fffff), a NaN never
+ * replaces the running value (so a window of NaNs, or of +Inf only, gives the start value), an empty
+ * reduced domain gives the start value, and a zero mask folds each element into the start value rather than
+ * copying it. Otherwise as @ref arm_reduce_min_f32, values are selected without floating-point arithmetic,
+ * equal numeric values retain the first input in row-major order including zero signs, and scalar and MVE
+ * paths agree independently of FP controls. The arguments and their checks are those of
+ * @ref arm_reduce_min_f32. Refs #870.
+ *
+ * @param[in] input_data Input tensor.
+ * @param[in] input_dims Four NHWC extents.
+ * @param[in] axis_dims Four binary reduction flags.
+ * @param[out] output_data Output tensor.
+ * @param[in] output_dims NHWC output shape with reduced axes retained as 1.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR before any output write.
+ */
+arm_cmsis_nn_status arm_reduce_min_tflite_f32(const float32_t *input_data,
+                                              const cmsis_nn_dims *input_dims,
+                                              const cmsis_nn_dims *axis_dims,
+                                              float32_t *output_data,
+                                              const cmsis_nn_dims *output_dims);
+
+/**
+ * @ingroup Reduction
  * @brief Computes the mean of a float32 tensor along the specified axes.
  *
  * Values are accumulated and divided once in float32; unlike the float16
@@ -2681,6 +2951,20 @@ arm_cmsis_nn_status arm_gather_nd_f32(const float32_t *params_data,
  */
 
 /**
+ * @ingroup groupElementwise
+ * @brief Compute both sine and cosine of each FP16 angle in radians.
+ * @param[in] input Contiguous FP16 angles. May exactly alias either output.
+ * @param[out] sine Sine values, one per input angle.
+ * @param[out] cosine Cosine values, one per input angle. Output ranges must be disjoint.
+ * @param[in] block_size Positive element count. Each array's byte size must fit INT32_MAX.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for null pointers, identical outputs or invalid count.
+ * @note Partial overlaps are unsupported. No caller scratch is required. Signed zero is preserved for sine,
+ * and its cosine is one. Nonfinite angles produce two quiet NaNs. For finite inputs under round-to-nearest,
+ * each output is within one binary16 ULP of the corresponding exact function rounded to binary16.
+ */
+arm_cmsis_nn_status arm_nn_sincos_f16(const float16_t *input, float16_t *sine, float16_t *cosine, int32_t block_size);
+
+/**
  * @addtogroup NNConv
  * @{
  */
@@ -2688,26 +2972,22 @@ arm_cmsis_nn_status arm_gather_nd_f32(const float32_t *params_data,
 /**
  * @copydoc arm_depthwise_nhwc_conv_f32
  *
- * @note Accumulation and NaN, per leg (AmbiqAI/ns-cmsis-nn#448). MVE leg: the `ch_mult == 1` direct kernel
- *       (lanes are channels, taps row by row) uses blockwise float16 accumulation (AmbiqAI/ns-cmsis-nn#586, superseding
- * #446's float16-lane choice for the MVE legs): in the kernel's own tap order an accumulator lane sums at most 32 taps
- * in float16 (the bias, where the kernel starts from it, opens the first block), then the partial is widened exactly
- * and added into a float32 accumulator; the float32 sum rounds to float16 once, before the clamp. An accumulator of at
- * most 32 taps gives exactly the float16-lane result. The `_acc16` entry keeps float16 lanes throughout. It clamps a
- * NaN to the activation minimum (`vmaxnm` / `vminnm`). Scalar leg (non-MVE builds and ARM_MATH_AUTOVECTORIZE): the
- *       direct kernel accumulates in float32 and rounds to float16 once at the store (#449), and a NaN propagates
- *       through `arm_nn_clamp_scalar_f16` -- unlike the float32 scalar leg, which clamps it to a bound. The MVE
- *       to-convolution route (input channels 1, output channels 8 or more, ctx supplied) goes through
- *       arm_nn_mat_mult_nt_n_packed_f16, with the same blockwise rule over every tap, padded ones included, and clamps
- * a NaN to the activation minimum (`arm_nn_clamp_mve_f16`). The `ch_mult > 1` generic kernel accumulates in float16
- * with the same blockwise rule on MVE builds, as written: each tap is a scalar float16 `acc + a * b` in tap order.
- * Whether that is fused is the compiler's choice (GCC contracts it in GNU C modes or with -ffast-math, clang by
- * default; -ffp-contract=off stops both), and under -ffast-math (the library's -Ofast) a compiler may vectorize a
- * kernel row of a window of at most 32 taps and reorder its sum, as for the short dots of arm_convolve_f16(); the fold
- * over a longer window keeps tap order, while the `_acc16` entries, which have no fold, may have a long row reordered
- * at any window size (AmbiqAI/ns-cmsis-nn#693). On the scalar legs it accumulates in float32, bias
- * included, and rounds to float16 once (#645), the same on both entries. It clamps a NaN to the activation maximum
- * (`arm_nn_clamp_f16h`) on every leg. Unifying these under the #334 promise is a separate issue.
+ * @note Accumulation and NaN, per leg (AmbiqAI/ns-cmsis-nn#448, #830). Every leg accumulates every in-range tap in
+ *       float32, starting from the bias, in tap order (ky, then kx), and rounds the sum to float16 once, before the
+ *       clamp. A product of two halves is exact in float32, so an output differs from the exactly rounded sum only by
+ *       the float32 rounding of its partial sums; where those are exact it is that sum rounded to float16. The routes
+ *       are the `ch_mult == 1` direct kernel, on MVE float builds (ARM_MATH_MVE_FLOAT16 without
+ *       ARM_MATH_AUTOVECTORIZE) the one-input-channel kernel when ctx holds what that route requires, and the generic
+ *       kernel; none reads scratch. The exact-shape kernels (1D-k3, 2x5) and the to-convolution route serve only the
+ *       `_acc16` entry. On MVE float builds these routes widen halves to float32 exactly whatever FPSCR.FZ16 holds, so
+ *       with FZ16 set a float16 subnormal input still counts where the `_acc16` entry's float16 arithmetic flushes it;
+ *       the float16 clamp still flushes a subnormal result under FZ16. No float32 partial of halves is subnormal.
+ *       Under -ffast-math (the library's -Ofast) a compiler may reorder a scalar float32 sum, which can change a
+ *       result only where a partial sum is inexact. NaN: on MVE builds the direct and one-input-channel kernels clamp
+ *       it to the activation minimum (`vmaxnm` / `vminnm`) and the generic kernel to the maximum
+ *       (`arm_nn_clamp_f16h`), so a 2x5 layer with ch_mult > 1, which took the 2x5 kernel before #830, now clamps it
+ *       to the maximum; on the scalar legs the direct kernel propagates it (`arm_nn_clamp_scalar_f16`) and the
+ *       generic kernel clamps it to the maximum. Unifying these under the #334 promise is a separate issue.
  */
 arm_cmsis_nn_status arm_depthwise_nhwc_conv_f16(const cmsis_nn_context *ctx,
                                                 const cmsis_nn_dw_conv_params_f16 *dw_conv_params,
@@ -2723,10 +3003,14 @@ arm_cmsis_nn_status arm_depthwise_nhwc_conv_f16(const cmsis_nn_context *ctx,
 /**
  * @copydoc arm_depthwise_nhwc_conv_f16
  *
- * @note Float16-lane entry (AmbiqAI/ns-cmsis-nn#586): the MVE legs run with no blockwise fold, exactly as
- *       arm_depthwise_nhwc_conv_f16 did before #586 (float16 accumulator lanes wherever it used them), for callers
- *       that trade accuracy on long reductions for speed. Same arguments, scratch buffer (and sizer), return codes and
- * scalar leg as arm_depthwise_nhwc_conv_f16.
+ * @note Float16-lane entry, the fast path (AmbiqAI/ns-cmsis-nn#586, #830): on MVE float builds every route
+ *       accumulates in float16 lanes from the bias with no fold, as arm_depthwise_nhwc_conv_f16 did before #586,
+ *       for callers that trade accuracy for speed. On windows of at most 32 taps that is also what the default entry
+ *       gave before #830. Under -ffast-math (the library's -Ofast) a compiler may vectorize a kernel row of the
+ *       generic kernel and reorder its float16 sum at any window size (AmbiqAI/ns-cmsis-nn#693). Its scalar legs
+ *       accumulate in float32 as the default entry's do, but take the exact-shape kernels too, whose 2x5 loop orders
+ *       taps column by column and clamps before rounding. Same arguments, scratch buffer (and sizer) and return codes
+ *       as arm_depthwise_nhwc_conv_f16.
  */
 arm_cmsis_nn_status arm_depthwise_nhwc_conv_f16_acc16(const cmsis_nn_context *ctx,
                                                       const cmsis_nn_dw_conv_params_f16 *dw_conv_params,
@@ -2795,8 +3079,8 @@ arm_cmsis_nn_status arm_depthwise_conv_generic_nhwc_f16_acc16(const cmsis_nn_con
 /**
  * @copydoc arm_depthwise_conv_generic_nhwc_f16
  *
- * @note The conv1d k3 route. Gate: arm_nn_dw_f16_is_1d_k3. The kernel accumulates the same way for both
- *       accumulation variants of the router.
+ * @note The conv1d k3 route. Gate: arm_nn_dw_f16_is_1d_k3. On MVE float builds this entry gives the router's
+ *       float32 result for the layer; the float16-lane k3 kernel is arm_depthwise_conv_1d_k3_nhwc_f16_acc16 (#830).
  */
 arm_cmsis_nn_status arm_depthwise_conv_1d_k3_nhwc_f16(const cmsis_nn_context *ctx,
                                                       const cmsis_nn_dw_conv_params_f16 *dw_conv_params,
@@ -2812,8 +3096,24 @@ arm_cmsis_nn_status arm_depthwise_conv_1d_k3_nhwc_f16(const cmsis_nn_context *ct
 /**
  * @copydoc arm_depthwise_conv_generic_nhwc_f16
  *
- * @note The 2x5 route. Gate: arm_nn_dw_f16_is_2x5. The kernel accumulates the same way for both accumulation
- *       variants of the router.
+ * @note The conv1d k3 route, accumulating as arm_depthwise_conv_f16_acc16() does. Gate: arm_nn_dw_f16_is_1d_k3.
+ */
+arm_cmsis_nn_status arm_depthwise_conv_1d_k3_nhwc_f16_acc16(const cmsis_nn_context *ctx,
+                                                            const cmsis_nn_dw_conv_params_f16 *dw_conv_params,
+                                                            const cmsis_nn_dims *input_dims,
+                                                            const float16_t *input,
+                                                            const cmsis_nn_dims *filter_dims,
+                                                            const float16_t *kernel,
+                                                            const cmsis_nn_dims *bias_dims,
+                                                            const float16_t *bias,
+                                                            const cmsis_nn_dims *output_dims,
+                                                            float16_t *output);
+
+/**
+ * @copydoc arm_depthwise_conv_generic_nhwc_f16
+ *
+ * @note The 2x5 route. Gate: arm_nn_dw_f16_is_2x5. On MVE float builds this entry gives the router's float32 result
+ *       for the layer; the float16-lane 2x5 kernel is arm_depthwise_conv_2x5_nhwc_f16_acc16 (#830).
  */
 arm_cmsis_nn_status arm_depthwise_conv_2x5_nhwc_f16(const cmsis_nn_context *ctx,
                                                     const cmsis_nn_dw_conv_params_f16 *dw_conv_params,
@@ -2825,6 +3125,22 @@ arm_cmsis_nn_status arm_depthwise_conv_2x5_nhwc_f16(const cmsis_nn_context *ctx,
                                                     const float16_t *bias,
                                                     const cmsis_nn_dims *output_dims,
                                                     float16_t *output);
+
+/**
+ * @copydoc arm_depthwise_conv_generic_nhwc_f16
+ *
+ * @note The 2x5 route, accumulating as arm_depthwise_conv_f16_acc16() does. Gate: arm_nn_dw_f16_is_2x5.
+ */
+arm_cmsis_nn_status arm_depthwise_conv_2x5_nhwc_f16_acc16(const cmsis_nn_context *ctx,
+                                                          const cmsis_nn_dw_conv_params_f16 *dw_conv_params,
+                                                          const cmsis_nn_dims *input_dims,
+                                                          const float16_t *input,
+                                                          const cmsis_nn_dims *filter_dims,
+                                                          const float16_t *kernel,
+                                                          const cmsis_nn_dims *bias_dims,
+                                                          const float16_t *bias,
+                                                          const cmsis_nn_dims *output_dims,
+                                                          float16_t *output);
 
 /**
  * @copydoc arm_depthwise_conv_generic_nhwc_f16
@@ -2864,7 +3180,8 @@ arm_cmsis_nn_status arm_depthwise_conv_direct_nhwc_f16_acc16(const cmsis_nn_cont
  * @note The one-input-channel route, on MVE float builds (ARM_MATH_MVE_FLOAT16 without ARM_MATH_AUTOVECTORIZE;
  *       <code>ARM_CMSIS_NN_NO_IMPL_ERROR</code> elsewhere). Gate: arm_nn_dw_f16_is_cin1. ctx must hold at least
  *       arm_nn_dw_f16_cin1_min_ctx_size bytes (the packed filter and one patch row), 2-byte aligned;
- * <code>ARM_CMSIS_NN_ARG_ERROR</code> otherwise (the router falls back to the generic route instead).
+ * <code>ARM_CMSIS_NN_ARG_ERROR</code> otherwise (the router falls back to the generic route instead). This
+ *       entry's float32 kernel reads none of that ctx; the `_acc16` entry packs the filter into it (#830).
  */
 arm_cmsis_nn_status arm_depthwise_conv_cin1_nhwc_f16(const cmsis_nn_context *ctx,
                                                      const cmsis_nn_dw_conv_params_f16 *dw_conv_params,
@@ -2897,26 +3214,22 @@ arm_cmsis_nn_status arm_depthwise_conv_cin1_nhwc_f16_acc16(const cmsis_nn_contex
 /**
  * @copydoc arm_depthwise_conv_f32
  *
- * @note Accumulation and NaN, per leg (AmbiqAI/ns-cmsis-nn#448). MVE leg: the `ch_mult == 1` direct kernel
- *       (lanes are channels, taps row by row) uses blockwise float16 accumulation (AmbiqAI/ns-cmsis-nn#586, superseding
- * #446's float16-lane choice for the MVE legs): in the kernel's own tap order an accumulator lane sums at most 32 taps
- * in float16 (the bias, where the kernel starts from it, opens the first block), then the partial is widened exactly
- * and added into a float32 accumulator; the float32 sum rounds to float16 once, before the clamp. An accumulator of at
- * most 32 taps gives exactly the float16-lane result. The `_acc16` entry keeps float16 lanes throughout. It clamps a
- * NaN to the activation minimum (`vmaxnm` / `vminnm`). Scalar leg (non-MVE builds and ARM_MATH_AUTOVECTORIZE): the
- *       direct kernel accumulates in float32 and rounds to float16 once at the store (#449), and a NaN propagates
- *       through `arm_nn_clamp_scalar_f16` -- unlike the float32 scalar leg, which clamps it to a bound. The MVE
- *       to-convolution route (input channels 1, output channels 8 or more, ctx supplied) goes through
- *       arm_nn_mat_mult_nt_n_packed_f16, with the same blockwise rule over every tap, padded ones included, and clamps
- * a NaN to the activation minimum (`arm_nn_clamp_mve_f16`). The `ch_mult > 1` generic kernel accumulates in float16
- * with the same blockwise rule on MVE builds, as written: each tap is a scalar float16 `acc + a * b` in tap order.
- * Whether that is fused is the compiler's choice (GCC contracts it in GNU C modes or with -ffast-math, clang by
- * default; -ffp-contract=off stops both), and under -ffast-math (the library's -Ofast) a compiler may vectorize a
- * kernel row of a window of at most 32 taps and reorder its sum, as for the short dots of arm_convolve_f16(); the fold
- * over a longer window keeps tap order, while the `_acc16` entries, which have no fold, may have a long row reordered
- * at any window size (AmbiqAI/ns-cmsis-nn#693). On the scalar legs it accumulates in float32, bias
- * included, and rounds to float16 once (#645), the same on both entries. It clamps a NaN to the activation maximum
- * (`arm_nn_clamp_f16h`) on every leg. Unifying these under the #334 promise is a separate issue.
+ * @note Accumulation and NaN, per leg (AmbiqAI/ns-cmsis-nn#448, #830). Every leg accumulates every in-range tap in
+ *       float32, starting from the bias, in tap order (ky, then kx), and rounds the sum to float16 once, before the
+ *       clamp. A product of two halves is exact in float32, so an output differs from the exactly rounded sum only by
+ *       the float32 rounding of its partial sums; where those are exact it is that sum rounded to float16. The routes
+ *       are the `ch_mult == 1` direct kernel, on MVE float builds (ARM_MATH_MVE_FLOAT16 without
+ *       ARM_MATH_AUTOVECTORIZE) the one-input-channel kernel when ctx holds what that route requires, and the generic
+ *       kernel; none reads scratch. The exact-shape kernels (1D-k3, 2x5) and the to-convolution route serve only the
+ *       `_acc16` entry. On MVE float builds these routes widen halves to float32 exactly whatever FPSCR.FZ16 holds, so
+ *       with FZ16 set a float16 subnormal input still counts where the `_acc16` entry's float16 arithmetic flushes it;
+ *       the float16 clamp still flushes a subnormal result under FZ16. No float32 partial of halves is subnormal.
+ *       Under -ffast-math (the library's -Ofast) a compiler may reorder a scalar float32 sum, which can change a
+ *       result only where a partial sum is inexact. NaN: on MVE builds the direct and one-input-channel kernels clamp
+ *       it to the activation minimum (`vmaxnm` / `vminnm`) and the generic kernel to the maximum
+ *       (`arm_nn_clamp_f16h`), so a 2x5 layer with ch_mult > 1, which took the 2x5 kernel before #830, now clamps it
+ *       to the maximum; on the scalar legs the direct kernel propagates it (`arm_nn_clamp_scalar_f16`) and the
+ *       generic kernel clamps it to the maximum. Unifying these under the #334 promise is a separate issue.
  */
 arm_cmsis_nn_status arm_depthwise_conv_f16(const cmsis_nn_context *ctx,
                                            const cmsis_nn_dw_conv_params_f16 *dw_conv_params,
@@ -2933,10 +3246,14 @@ arm_cmsis_nn_status arm_depthwise_conv_f16(const cmsis_nn_context *ctx,
 /**
  * @copydoc arm_depthwise_conv_f16
  *
- * @note Float16-lane entry (AmbiqAI/ns-cmsis-nn#586): the MVE legs run with no blockwise fold, exactly as
- *       arm_depthwise_conv_f16 did before #586 (float16 accumulator lanes wherever it used them), for callers
- *       that trade accuracy on long reductions for speed. Same arguments, scratch buffer (and sizer), return codes and
- * scalar leg as arm_depthwise_conv_f16.
+ * @note Float16-lane entry, the fast path (AmbiqAI/ns-cmsis-nn#586, #830): on MVE float builds every route
+ *       accumulates in float16 lanes from the bias with no fold, as arm_depthwise_conv_f16 did before #586,
+ *       for callers that trade accuracy for speed. On windows of at most 32 taps that is also what the default entry
+ *       gave before #830. Under -ffast-math (the library's -Ofast) a compiler may vectorize a kernel row of the
+ *       generic kernel and reorder its float16 sum at any window size (AmbiqAI/ns-cmsis-nn#693). Its scalar legs
+ *       accumulate in float32 as the default entry's do, but take the exact-shape kernels too, whose 2x5 loop orders
+ *       taps column by column and clamps before rounding. Same arguments, scratch buffer (and sizer) and return codes
+ *       as arm_depthwise_conv_f16.
  */
 arm_cmsis_nn_status arm_depthwise_conv_f16_acc16(const cmsis_nn_context *ctx,
                                                  const cmsis_nn_dw_conv_params_f16 *dw_conv_params,
@@ -2953,26 +3270,22 @@ arm_cmsis_nn_status arm_depthwise_conv_f16_acc16(const cmsis_nn_context *ctx,
 /**
  * @copydoc arm_depthwise_conv_wrapper_f32
  *
- * @note Accumulation and NaN, per leg (AmbiqAI/ns-cmsis-nn#448). MVE leg: the `ch_mult == 1` direct kernel
- *       (lanes are channels, taps row by row) uses blockwise float16 accumulation (AmbiqAI/ns-cmsis-nn#586, superseding
- * #446's float16-lane choice for the MVE legs): in the kernel's own tap order an accumulator lane sums at most 32 taps
- * in float16 (the bias, where the kernel starts from it, opens the first block), then the partial is widened exactly
- * and added into a float32 accumulator; the float32 sum rounds to float16 once, before the clamp. An accumulator of at
- * most 32 taps gives exactly the float16-lane result. The `_acc16` entry keeps float16 lanes throughout. It clamps a
- * NaN to the activation minimum (`vmaxnm` / `vminnm`). Scalar leg (non-MVE builds and ARM_MATH_AUTOVECTORIZE): the
- *       direct kernel accumulates in float32 and rounds to float16 once at the store (#449), and a NaN propagates
- *       through `arm_nn_clamp_scalar_f16` -- unlike the float32 scalar leg, which clamps it to a bound. The MVE
- *       to-convolution route (input channels 1, output channels 8 or more, ctx supplied) goes through
- *       arm_nn_mat_mult_nt_n_packed_f16, with the same blockwise rule over every tap, padded ones included, and clamps
- * a NaN to the activation minimum (`arm_nn_clamp_mve_f16`). The `ch_mult > 1` generic kernel accumulates in float16
- * with the same blockwise rule on MVE builds, as written: each tap is a scalar float16 `acc + a * b` in tap order.
- * Whether that is fused is the compiler's choice (GCC contracts it in GNU C modes or with -ffast-math, clang by
- * default; -ffp-contract=off stops both), and under -ffast-math (the library's -Ofast) a compiler may vectorize a
- * kernel row of a window of at most 32 taps and reorder its sum, as for the short dots of arm_convolve_f16(); the fold
- * over a longer window keeps tap order, while the `_acc16` entries, which have no fold, may have a long row reordered
- * at any window size (AmbiqAI/ns-cmsis-nn#693). On the scalar legs it accumulates in float32, bias
- * included, and rounds to float16 once (#645), the same on both entries. It clamps a NaN to the activation maximum
- * (`arm_nn_clamp_f16h`) on every leg. Unifying these under the #334 promise is a separate issue.
+ * @note Accumulation and NaN, per leg (AmbiqAI/ns-cmsis-nn#448, #830). Every leg accumulates every in-range tap in
+ *       float32, starting from the bias, in tap order (ky, then kx), and rounds the sum to float16 once, before the
+ *       clamp. A product of two halves is exact in float32, so an output differs from the exactly rounded sum only by
+ *       the float32 rounding of its partial sums; where those are exact it is that sum rounded to float16. The routes
+ *       are the `ch_mult == 1` direct kernel, on MVE float builds (ARM_MATH_MVE_FLOAT16 without
+ *       ARM_MATH_AUTOVECTORIZE) the one-input-channel kernel when ctx holds what that route requires, and the generic
+ *       kernel; none reads scratch. The exact-shape kernels (1D-k3, 2x5) and the to-convolution route serve only the
+ *       `_acc16` entry. On MVE float builds these routes widen halves to float32 exactly whatever FPSCR.FZ16 holds, so
+ *       with FZ16 set a float16 subnormal input still counts where the `_acc16` entry's float16 arithmetic flushes it;
+ *       the float16 clamp still flushes a subnormal result under FZ16. No float32 partial of halves is subnormal.
+ *       Under -ffast-math (the library's -Ofast) a compiler may reorder a scalar float32 sum, which can change a
+ *       result only where a partial sum is inexact. NaN: on MVE builds the direct and one-input-channel kernels clamp
+ *       it to the activation minimum (`vmaxnm` / `vminnm`) and the generic kernel to the maximum
+ *       (`arm_nn_clamp_f16h`), so a 2x5 layer with ch_mult > 1, which took the 2x5 kernel before #830, now clamps it
+ *       to the maximum; on the scalar legs the direct kernel propagates it (`arm_nn_clamp_scalar_f16`) and the
+ *       generic kernel clamps it to the maximum. Unifying these under the #334 promise is a separate issue.
  */
 arm_cmsis_nn_status arm_depthwise_conv_wrapper_f16(const cmsis_nn_context *ctx,
                                                    const cmsis_nn_dw_conv_params_f16 *dw_conv_params,
@@ -2988,10 +3301,14 @@ arm_cmsis_nn_status arm_depthwise_conv_wrapper_f16(const cmsis_nn_context *ctx,
 /**
  * @copydoc arm_depthwise_conv_wrapper_f16
  *
- * @note Float16-lane entry (AmbiqAI/ns-cmsis-nn#586): the MVE legs run with no blockwise fold, exactly as
- *       arm_depthwise_conv_wrapper_f16 did before #586 (float16 accumulator lanes wherever it used them), for callers
- *       that trade accuracy on long reductions for speed. Same arguments, scratch buffer (and sizer), return codes and
- * scalar leg as arm_depthwise_conv_wrapper_f16.
+ * @note Float16-lane entry, the fast path (AmbiqAI/ns-cmsis-nn#586, #830): on MVE float builds every route
+ *       accumulates in float16 lanes from the bias with no fold, as arm_depthwise_conv_wrapper_f16 did before #586,
+ *       for callers that trade accuracy for speed. On windows of at most 32 taps that is also what the default entry
+ *       gave before #830. Under -ffast-math (the library's -Ofast) a compiler may vectorize a kernel row of the
+ *       generic kernel and reorder its float16 sum at any window size (AmbiqAI/ns-cmsis-nn#693). Its scalar legs
+ *       accumulate in float32 as the default entry's do, but take the exact-shape kernels too, whose 2x5 loop orders
+ *       taps column by column and clamps before rounding. Same arguments, scratch buffer (and sizer) and return codes
+ *       as arm_depthwise_conv_wrapper_f16.
  */
 arm_cmsis_nn_status arm_depthwise_conv_wrapper_f16_acc16(const cmsis_nn_context *ctx,
                                                          const cmsis_nn_dw_conv_params_f16 *dw_conv_params,
@@ -3006,6 +3323,8 @@ arm_cmsis_nn_status arm_depthwise_conv_wrapper_f16_acc16(const cmsis_nn_context 
 
 /**
  * @copydoc arm_depthwise_conv_f32_get_buffer_size
+ * @note On MVE float16 builds, eligible one-input-channel routes include space for the packed filter and at least
+ *       one patch row. Larger existing allocations are retained to allow processing multiple rows per step.
  */
 int32_t arm_depthwise_conv_f16_get_buffer_size(const cmsis_nn_dw_conv_params_f16 *dw_conv_params,
                                                const cmsis_nn_dims *input_dims,
@@ -3022,7 +3341,40 @@ int32_t arm_depthwise_conv_wrapper_f16_get_buffer_size(const cmsis_nn_dw_conv_pa
                                                        const cmsis_nn_dims *output_dims);
 
 /**
- * @copydoc arm_convolve_nhwc_f32
+ * @brief Convolution, NHWC layout.
+ *
+ * @note Dimensions must be nonnegative and batch/channel/filter metadata must agree. Stride and dilation
+ *       are positive; padding is nonnegative. Nonempty work requires positive input spatial/filter/channel
+ *       extents and representable accessed products and coordinates. Invalid arguments return ARG_ERROR
+ *       without output writes. Valid zero batch or output spatial extent returns SUCCESS without tensor access.
+ *       Generic output windows are explicit and out-of-input taps are clipped; an unsafe specialization is
+ *       declined rather than imposing a derived output shape. Pointer validity, aliasing and allocation lengths
+ *       remain the caller's responsibility. Bias may be NULL.
+ *
+ * @param[in,out] ctx         Function context that may hold a temporary scratch buffer.
+ * @param[in]     conv_params Convolution parameters (stride, padding, dilation and activation clamp).
+ * @param[in]     input_dims  Input tensor dimensions. Format: [N, H, W, C_IN].
+ * @param[in]     input_data  Pointer to the input tensor data.
+ * @param[in]     filter_dims Filter tensor dimensions. Format: [C_OUT, HK, WK, C_IN / groups].
+ * @param[in]     filter_data Pointer to the filter tensor data.
+ * @param[in]     bias_dims   Bias tensor dimensions. Format: [C_OUT].
+ * @param[in]     bias_data   Optional bias tensor data.
+ * @param[in]     output_dims Output tensor dimensions. Format: [N, H, W, C_OUT].
+ * @param[out]    output_data Pointer to the output tensor data.
+ *
+ * @note When `conv_params->weight_format` is set to
+ *       `ARM_NN_WEIGHT_FORMAT_NT_N_PACKED`, every single-group convolution path, including
+ *       the 1xN kernels and the generic fallback that runs without scratch,
+ *       interprets @p filter_data as an already prepacked `NTxN` RHS buffer
+ *       instead of the standard public filter layout.
+ *
+ * Standard filters use `[C_OUT, HK, WK, C_IN / groups]`, with groups inferred from the input and filter channels.
+ * Input and output channels must be positive and divisible by groups. Input and output batches must match;
+ * matching zero batches or zero output spatial extents select a successful no-op. Kernel extents must be positive.
+ * Grouped convolution uses no scratch and requires standard weights.
+ *
+ * @return `ARM_CMSIS_NN_SUCCESS` on success, `ARM_CMSIS_NN_ARG_ERROR` on invalid arguments, or
+ *         `ARM_CMSIS_NN_NO_IMPL_ERROR` for grouped packed weights.
  */
 arm_cmsis_nn_status arm_convolve_nhwc_f16(const cmsis_nn_context *ctx,
                                           const cmsis_nn_conv_params_f16 *conv_params,
@@ -3034,6 +3386,73 @@ arm_cmsis_nn_status arm_convolve_nhwc_f16(const cmsis_nn_context *ctx,
                                           const float16_t *bias_data,
                                           const cmsis_nn_dims *output_dims,
                                           float16_t *output_data);
+
+/**
+ * @brief Fast float16 grouped convolution for a receptive field of at most eight elements.
+ *
+ * @param[in,out] ctx         Unused; no scratch buffer is required.
+ * @param[in]     conv_params Convolution parameters. Padding must be zero and weights must use the standard format.
+ * @param[in]     input_dims  Input dimensions in `[N, H, W, C_IN]` order. A positive `N` must equal the output batch.
+ * @param[in]     input_data  Pointer to the input tensor data.
+ * @param[in]     filter_dims Filter dimensions in `[C_OUT, H_K, W_K, C_IN / groups]` order.
+ * @param[in]     filter_data Pointer to the standard-format filter tensor data.
+ * @param[in]     bias_dims   Unused.
+ * @param[in]     bias_data   Optional bias tensor with `C_OUT` elements.
+ * @param[in]     output_dims Output dimensions in `[N, H, W, C_OUT]` order. Zero batch or spatial dimensions select a
+ *                            successful no-op; negative dimensions are invalid.
+ * @param[out]    output_data Pointer to the output tensor data.
+ *
+ * @return `ARM_CMSIS_NN_SUCCESS` on success, `ARM_CMSIS_NN_ARG_ERROR` for NULL required pointers, negative dimensions,
+ *         invalid grouped channels or unrepresentable tensor sizes. Unsupported shapes, weight formats and targets
+ *         return `ARM_CMSIS_NN_NO_IMPL_ERROR`.
+ */
+arm_cmsis_nn_status arm_convolve_f16_fast_small_kernel(const cmsis_nn_context *ctx,
+                                                       const cmsis_nn_conv_params_f16 *conv_params,
+                                                       const cmsis_nn_dims *input_dims,
+                                                       const float16_t *input_data,
+                                                       const cmsis_nn_dims *filter_dims,
+                                                       const float16_t *filter_data,
+                                                       const cmsis_nn_dims *bias_dims,
+                                                       const float16_t *bias_data,
+                                                       const cmsis_nn_dims *output_dims,
+                                                       float16_t *output_data);
+
+/**
+ * @brief Float16 grouped convolution with one input and one output channel per group.
+ *
+ * This is the Conv2D-layout equivalent of depthwise convolution with channel multiplier one. The filter must use
+ * standard `[C_OUT, H_K, W_K, 1]` layout. Stride and dilation must be positive, and padding must be nonnegative.
+ *
+ * @param[in,out] ctx         Unused; no scratch buffer is required.
+ * @param[in]     conv_params Convolution parameters. Stride and dilation must be positive, and weights must use the
+ *                            standard format.
+ * @param[in]     input_dims  Input dimensions in `[N, H, W, C_IN]` order. Spatial and channel dimensions must be
+ *                            positive; a zero batch selects a successful no-op, and a positive `N` must equal the
+ *                            output batch.
+ * @param[in]     input_data  Pointer to the input tensor data.
+ * @param[in]     filter_dims Filter dimensions in `[C_OUT, H_K, W_K, 1]` order. `C_OUT` must equal `C_IN`, and spatial
+ *                            dimensions must be positive.
+ * @param[in]     filter_data Pointer to the standard-format filter tensor data.
+ * @param[in]     bias_dims   Unused.
+ * @param[in]     bias_data   Optional bias tensor with `C_OUT` elements.
+ * @param[in]     output_dims Output dimensions in `[N, H, W, C_IN]` order. Zero batch or spatial dimensions select a
+ *                            successful no-op; negative dimensions are invalid.
+ * @param[out]    output_data Pointer to the output tensor data.
+ *
+ * @return `ARM_CMSIS_NN_SUCCESS` on success or for zero-sized work, `ARM_CMSIS_NN_ARG_ERROR` for NULL required
+ *         pointers, invalid dimensions, unrepresentable tensor sizes, or invalid per-group channel counts, or
+ *         `ARM_CMSIS_NN_NO_IMPL_ERROR` when packed weights are requested.
+ */
+arm_cmsis_nn_status arm_convolve_f16_group_ch_mult_1(const cmsis_nn_context *ctx,
+                                                     const cmsis_nn_conv_params_f16 *conv_params,
+                                                     const cmsis_nn_dims *input_dims,
+                                                     const float16_t *input_data,
+                                                     const cmsis_nn_dims *filter_dims,
+                                                     const float16_t *filter_data,
+                                                     const cmsis_nn_dims *bias_dims,
+                                                     const float16_t *bias_data,
+                                                     const cmsis_nn_dims *output_dims,
+                                                     float16_t *output_data);
 
 /**
  * @copydoc arm_convolve_nhwc_f16
@@ -3055,7 +3474,33 @@ arm_cmsis_nn_status arm_convolve_nhwc_f16_acc16(const cmsis_nn_context *ctx,
                                                 float16_t *output_data);
 
 /**
- * @copydoc arm_convolve_f32
+ * @brief Convolution, dispatch by layout.
+ *
+ * @param[in,out] ctx         Function context that may hold a temporary scratch buffer.
+ * @param[in]     conv_params Convolution parameters (stride, padding, dilation and activation clamp).
+ * @param[in]     input_dims  Input tensor dimensions. Format depends on @p layout.
+ * @param[in]     input_data  Pointer to the input tensor data.
+ * @param[in]     filter_dims Filter tensor dimensions. Format depends on @p layout.
+ * @param[in]     filter_data Pointer to the filter tensor data.
+ * @param[in]     bias_dims   Bias tensor dimensions. Format: [C_OUT].
+ * @param[in]     bias_data   Optional bias tensor data.
+ * @param[in]     output_dims Output tensor dimensions. Format depends on @p layout.
+ * @param[out]    output_data Pointer to the output tensor data.
+ * @param[in]     layout      Tensor layout selector. Current float APIs require `ARM_NN_LAYOUT_NHWC`.
+ *
+ * @note When `conv_params->weight_format` is set to
+ *       `ARM_NN_WEIGHT_FORMAT_NT_N_PACKED`, every single-group convolution path, including
+ *       the 1xN kernels and the generic fallback that runs without scratch,
+ *       interprets @p filter_data as an already prepacked `NTxN` RHS buffer
+ *       instead of the standard public filter layout.
+ *
+ * Standard filters use `[C_OUT, HK, WK, C_IN / groups]`, with groups inferred from the input and filter channels.
+ * Input and output channels must be positive and divisible by groups. Input and output batches must match;
+ * matching zero batches or zero output spatial extents select a successful no-op. Kernel extents must be positive.
+ * Grouped convolution uses no scratch and requires standard weights.
+ *
+ * @return `ARM_CMSIS_NN_SUCCESS` on success, `ARM_CMSIS_NN_ARG_ERROR` on invalid arguments, or
+ *         `ARM_CMSIS_NN_NO_IMPL_ERROR` for grouped packed weights.
  *
  * @note Accumulation width per leg. Scalar leg (non-MVE builds and ARM_MATH_AUTOVECTORIZE): the
  *       direct OHWI / NT_N_PACKED fallback accumulates bias and every tap in float32 and rounds to
@@ -3065,21 +3510,13 @@ arm_cmsis_nn_status arm_convolve_nhwc_f16_acc16(const cmsis_nn_context *ctx,
  *       specializations (#465). MVE leg: the direct small-C kernel accumulates in float32 (widened
  *       lanes); the direct OHWI / NT_N_PACKED fallback, every matmul-backed path (1x1, 1xN,
  *       patch-GEMM), the 1xN no-padding region and the conv1d specializations use blockwise float16 accumulation
- * (AmbiqAI/ns-cmsis-nn#586, superseding #446's float16-lane choice for the MVE legs): in
- * the kernel's own tap order an accumulator lane sums at most 32 taps in float16 (the bias, where the kernel starts
- * from it, opens the first block), then the partial is widened exactly and added into a float32 accumulator; the
- * float32 sum rounds to float16 once, before the clamp. An accumulator of at most 32 taps gives exactly the
- * float16-lane result. The `_acc16` entry keeps float16 lanes throughout. Where a dot product spreads its taps over the
- * lanes of one vector (OHWI rows, the contiguous-K matmul, the conv1d k=3 / k=5 OHWI kernels), each lane's own taps
- * form its blocks and, once the reduction exceeds 32 taps, each block's lanes are widened and lanes 2j and 2j+1 added
- * in float32 into pair accumulator j (the first block sets it); the four pair accumulators are summed once as
- * (0+1) + (2+3), the bias is added in float32 and the total rounds once. The k=3 / k=5 kernels close a block on a
- * whole input-channel step (30 taps per lane). An output's taps are the ones its kernel multiplies: the direct
- * fallback skips padded taps, so an edge output counts only its in-range taps, while patch-GEMM and the 1xN padded
- * regions multiply a zero-padded patch and count its padded taps too. Patch-GEMM runs only when ctx provides its
- * scratch, so an edge output's value can depend on whether ctx->buf is given. The fold's order is fixed; the float16
- * reduction of a dot of at most 32 taps is left to the compiler, which may reorder it under -ffast-math, as before
- * #586.
+ *       (AmbiqAI/ns-cmsis-nn#586, superseding #446's float16-lane choice for the MVE legs): in the kernel's own tap
+ *       order an accumulator lane sums at most 32 taps in float16, then the partial is widened exactly and added into
+ *       a float32 accumulator. The float32 sum rounds to float16 once, before the clamp. The `_acc16` entry keeps
+ *       float16 lanes throughout. Grouped convolution (`groups > 1`) adds two helpers that widen on both legs:
+ *       `arm_convolve_f16_fast_small_kernel` and `arm_convolve_f16_group_ch_mult_1` accumulate bias and every tap in
+ *       float32 and round to float16 once at the store. The generic grouped fallback follows the direct fallback:
+ *       float32 on the scalar leg and the selected blockwise or `_acc16` policy under MVE.
  */
 arm_cmsis_nn_status arm_convolve_f16(const cmsis_nn_context *ctx,
                                      const cmsis_nn_conv_params_f16 *conv_params,
@@ -3114,7 +3551,26 @@ arm_cmsis_nn_status arm_convolve_f16_acc16(const cmsis_nn_context *ctx,
                                            arm_nn_tensor_layout layout);
 
 /**
- * @copydoc arm_convolve_wrapper_f32
+ * @brief Convolution wrapper using the CMSIS-NN baseline path.
+ *
+ * @param[in,out] ctx         Function context that may hold a temporary scratch buffer.
+ * @param[in]     conv_params Convolution parameters (stride, padding, dilation and activation clamp).
+ * @param[in]     input_dims  Input tensor dimensions. Format: [N, H, W, C_IN].
+ * @param[in]     input_data  Pointer to the input tensor data.
+ * @param[in]     filter_dims Filter tensor dimensions. Format: [C_OUT, HK, WK, C_IN / groups].
+ * @param[in]     filter_data Pointer to the filter tensor data.
+ * @param[in]     bias_dims   Bias tensor dimensions. Format: [C_OUT].
+ * @param[in]     bias_data   Optional bias tensor data.
+ * @param[in]     output_dims Output tensor dimensions. Format: [N, H, W, C_OUT].
+ * @param[out]    output_data Pointer to the output tensor data.
+ *
+ * Standard filters use `[C_OUT, HK, WK, C_IN / groups]`, with groups inferred from the input and filter channels.
+ * Input and output channels must be positive and divisible by groups. Input and output batches must match;
+ * matching zero batches or zero output spatial extents select a successful no-op. Kernel extents must be positive.
+ * Grouped convolution uses no scratch and requires standard weights.
+ *
+ * @return `ARM_CMSIS_NN_SUCCESS` on success, `ARM_CMSIS_NN_ARG_ERROR` on invalid arguments, or
+ *         `ARM_CMSIS_NN_NO_IMPL_ERROR` for grouped packed weights.
  */
 arm_cmsis_nn_status arm_convolve_wrapper_f16(const cmsis_nn_context *ctx,
                                              const cmsis_nn_conv_params_f16 *conv_params,
@@ -3451,6 +3907,7 @@ arm_cmsis_nn_status arm_convolve_1_x_n_f16_acc16(const cmsis_nn_context *ctx,
 
 /**
  * @copydoc arm_convolve_f32_get_buffer_size
+ * @note Grouped convolution and invalid grouped-channel shapes require zero scratch.
  */
 int32_t arm_convolve_f16_get_buffer_size(const cmsis_nn_conv_params_f16 *conv_params,
                                          const cmsis_nn_dims *input_dims,
@@ -3667,7 +4124,22 @@ arm_cmsis_nn_status arm_convolve_patch_gemm_nhwc_packed_f16_acc16(const cmsis_nn
                                                                   float16_t *output_data);
 
 /**
- * @copydoc arm_convolve_direct_nhwc_ohwi_f32
+ * @brief Direct NHWC float16 convolution with standard OHWI weights.
+ *
+ * @param[in]  ctx         Unused. This entry requires zero scratch bytes.
+ * @param[in]  conv_params Stride, padding, dilation, activation bounds and weight format.
+ * @param[in]  input_dims  Input dimensions [N, H, W, C_IN].
+ * @param[in]  input_data  Input tensor.
+ * @param[in]  filter_dims Filter dimensions [C_OUT, H_K, W_K, C_IN / groups]. Groups must divide C_IN and C_OUT.
+ * @param[in]  filter_data Weights in the standard OHWI format.
+ * @param[in]  bias_dims   Unused.
+ * @param[in]  bias_data   Optional bias with C_OUT elements.
+ * @param[in]  output_dims Output dimensions [N, H_OUT, W_OUT, C_OUT].
+ * @param[out] output_data Output tensor.
+ *
+ * @return ARM_CMSIS_NN_SUCCESS on completion or for valid empty output, ARM_CMSIS_NN_ARG_ERROR for invalid
+ *         arguments including invalid channel grouping, or ARM_CMSIS_NN_NO_IMPL_ERROR for a different weight
+ *         format on nonempty output.
  */
 arm_cmsis_nn_status arm_convolve_direct_nhwc_ohwi_f16(const cmsis_nn_context *ctx,
                                                       const cmsis_nn_conv_params_f16 *conv_params,
@@ -3681,7 +4153,8 @@ arm_cmsis_nn_status arm_convolve_direct_nhwc_ohwi_f16(const cmsis_nn_context *ct
                                                       float16_t *output_data);
 
 /**
- * @copydoc arm_convolve_direct_nhwc_ohwi_f32
+ * @copydoc arm_convolve_direct_nhwc_ohwi_f16
+ * @note Uses the accumulation policy of arm_convolve_f16_acc16().
  */
 arm_cmsis_nn_status arm_convolve_direct_nhwc_ohwi_f16_acc16(const cmsis_nn_context *ctx,
                                                             const cmsis_nn_conv_params_f16 *conv_params,
@@ -3695,7 +4168,22 @@ arm_cmsis_nn_status arm_convolve_direct_nhwc_ohwi_f16_acc16(const cmsis_nn_conte
                                                             float16_t *output_data);
 
 /**
- * @copydoc arm_convolve_direct_nhwc_ohwi_f32
+ * @brief Direct NHWC float16 convolution with prepacked NT_N_PACKED weights.
+ *
+ * @param[in]  ctx         Unused. This entry requires zero scratch bytes.
+ * @param[in]  conv_params Stride, padding, dilation, activation bounds and weight format.
+ * @param[in]  input_dims  Input dimensions [N, H, W, C_IN].
+ * @param[in]  input_data  Input tensor.
+ * @param[in]  filter_dims Filter dimensions [C_OUT, H_K, W_K, C_IN]. Filter depth must equal input depth.
+ * @param[in]  filter_data Weights in the prepacked NT_N_PACKED format.
+ * @param[in]  bias_dims   Unused.
+ * @param[in]  bias_data   Optional bias with C_OUT elements.
+ * @param[in]  output_dims Output dimensions [N, H_OUT, W_OUT, C_OUT].
+ * @param[out] output_data Output tensor.
+ *
+ * @return ARM_CMSIS_NN_SUCCESS on completion or for valid empty output, ARM_CMSIS_NN_ARG_ERROR for invalid
+ *         arguments including unequal channel depths, or ARM_CMSIS_NN_NO_IMPL_ERROR for a different weight
+ *         format on nonempty output.
  */
 arm_cmsis_nn_status arm_convolve_direct_nhwc_packed_f16(const cmsis_nn_context *ctx,
                                                         const cmsis_nn_conv_params_f16 *conv_params,
@@ -3709,7 +4197,8 @@ arm_cmsis_nn_status arm_convolve_direct_nhwc_packed_f16(const cmsis_nn_context *
                                                         float16_t *output_data);
 
 /**
- * @copydoc arm_convolve_direct_nhwc_ohwi_f32
+ * @copydoc arm_convolve_direct_nhwc_packed_f16
+ * @note Uses the accumulation policy of arm_convolve_f16_acc16().
  */
 arm_cmsis_nn_status arm_convolve_direct_nhwc_packed_f16_acc16(const cmsis_nn_context *ctx,
                                                               const cmsis_nn_conv_params_f16 *conv_params,
@@ -3812,7 +4301,20 @@ arm_cmsis_nn_status arm_nn_activation_f16(const float16_t *input,
                                           float16_t act_param);
 
 /**
- * @copydoc arm_prelu_f32
+ * @brief Parametric ReLU for float16 data.
+ *
+ * Computes output = input >= 0 ? input : input * alpha, with alpha broadcast
+ * onto the input (TensorFlow Lite semantics): each alpha dimension must equal
+ * the matching input dimension or 1.
+ *
+ * @param[in]  input_dims   Input tensor dimensions. Must equal output_dims.
+ * @param[in]  input        Pointer to the input tensor.
+ * @param[in]  alpha_dims   Alpha tensor dimensions.
+ * @param[in]  alpha        Pointer to the alpha (slope) tensor.
+ * @param[in]  output_dims  Output tensor dimensions.
+ * @param[out] output       Pointer to the output tensor.
+ *
+ * @return `ARM_CMSIS_NN_SUCCESS` on success or `ARM_CMSIS_NN_ARG_ERROR` on invalid arguments.
  */
 arm_cmsis_nn_status arm_prelu_f16(const cmsis_nn_dims *input_dims,
                                   const float16_t *input,
@@ -3961,6 +4463,30 @@ arm_cmsis_nn_status arm_elementwise_squared_difference_f16(const float16_t *inpu
                                                            int32_t block_size);
 
 /**
+ * @brief Elementwise squared difference with NHWC broadcasting, without scratch or an activation clamp.
+ *
+ * Each axis must match or have extent 1 in one operand. At round-to-nearest, arithmetic follows
+ * arm_elementwise_squared_difference_f16 on expanded inputs, including its floating-point mode requirements.
+ * NaN payloads are unspecified. The output must be disjoint from both inputs.
+ *
+ * @param[in] input_1_data First contiguous NHWC input.
+ * @param[in] input_1_dims First input shape.
+ * @param[in] input_2_data Second contiguous NHWC input.
+ * @param[in] input_2_dims Second input shape.
+ * @param[out] output_data Contiguous NHWC output.
+ * @param[in] output_dims Per-axis maximum of the input shapes.
+ * @return ARM_CMSIS_NN_SUCCESS, or ARM_CMSIS_NN_ARG_ERROR for null pointers, nonpositive or
+ * incompatible dimensions, an incorrect output shape, or an output larger than INT32_MAX bytes.
+ * Nothing is written on error.
+ */
+arm_cmsis_nn_status arm_elementwise_squared_difference_broadcast_f16(const float16_t *input_1_data,
+                                                                     const cmsis_nn_dims *input_1_dims,
+                                                                     const float16_t *input_2_data,
+                                                                     const cmsis_nn_dims *input_2_dims,
+                                                                     float16_t *output_data,
+                                                                     const cmsis_nn_dims *output_dims);
+
+/**
  * @copydoc arm_nn_abs_f32
  */
 arm_cmsis_nn_status arm_nn_abs_f16(const float16_t *input, float16_t *output, int32_t block_size);
@@ -3987,7 +4513,7 @@ arm_cmsis_nn_status arm_nn_fill_f16(float16_t value, float16_t *output, int32_t 
  * Gives what the hardware half-to-single conversion gives for each element: with FPSCR.AHP clear, finite
  * values, subnormals (normal in float32), +/-0 and +/-Inf convert exactly. No accumulation, no rounding.
  * Implemented by arm_dequantize_f16_bits_f32(), whose documentation gives the NaN and FPSCR behavior of each path
- * (on the MVE vector path every NaN becomes the default NaN). Input and output must not overlap. Serves the
+ * (a NaN keeps its sign and payload). Input and output must not overlap. Serves the
  * f16-weights DEQUANTIZE op (`kws_float_fp16_weights`).
  *
  * @param[in]  input       Pointer to the float16 input vector.
@@ -4421,6 +4947,27 @@ void arm_reshape_f16(const float16_t *input, float16_t *output, uint32_t total_s
  * @addtogroup Reshape
  * @{
  */
+
+/**
+ * @ingroup Reshape
+ * @brief Bilinear resize of a float16 NHWC tensor.
+ * @param[in] resize_params Default, aligned-corners or half-pixel coordinates. The flags are mutually exclusive.
+ * @param[in] input_dims Positive input N,H,W,C. Total byte count must fit INT32_MAX.
+ * @param[in] input_data Input tensor, disjoint from output_data.
+ * @param[in] output_dims Positive output N,H,W,C with matching N and C. Total byte count must fit INT32_MAX.
+ * @param[out] output_data Contiguous output tensor. Caller provides the declared capacity.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for invalid pointers, shapes or options.
+ * @note Integer grid steps identify exact samples. Fractional coordinates and weights use FP32. The four weights are
+ *       rounded to FP16 and applied
+ *       with FP16 accumulation. Interpolation of finite inputs saturates at the finite binary16 limits.
+ *       Contraction and subnormal handling depend on the build and target. Identity resizes and exact
+ *       sample locations copy storage bits. No scratch buffer or heap allocation.
+ */
+arm_cmsis_nn_status arm_resize_bilinear_f16(const cmsis_nn_resize_params *resize_params,
+                                            const cmsis_nn_dims *input_dims,
+                                            const float16_t *input_data,
+                                            const cmsis_nn_dims *output_dims,
+                                            float16_t *output_data);
 
 /**
  * @copydoc arm_resize_nearest_neighbor_f32_get_buffer_size
@@ -4918,6 +5465,58 @@ arm_cmsis_nn_status arm_reduce_min_f16(const float16_t *input_data,
                                        const cmsis_nn_dims *axis_dims,
                                        float16_t *output_data,
                                        const cmsis_nn_dims *output_dims);
+
+/**
+ * @ingroup Reduction
+ * @brief Reduces a f16 NHWC tensor to its maximum along a binary axis mask, with TFLite REDUCE_MAX results.
+ *
+ * Bit-exact with TFLM's reference_ops::ReduceGeneric with init = the lowest finite half and the reducer
+ * `in > current ? in : current`, for every input: the reduction starts from -65504 (0xfbff), a NaN never
+ * replaces the running value (so a window of NaNs, or of -Inf only, gives the start value), an empty
+ * reduced domain gives the start value, and a zero mask folds each element into the start value rather than
+ * copying it. Otherwise as @ref arm_reduce_max_f16, values are selected without floating-point arithmetic,
+ * equal numeric values retain the first input in row-major order including zero signs, and scalar and MVE
+ * paths agree independently of FP controls. The arguments and their checks are those of
+ * @ref arm_reduce_max_f16. Refs #870.
+ *
+ * @param[in] input_data Input tensor.
+ * @param[in] input_dims Four NHWC extents.
+ * @param[in] axis_dims Four binary reduction flags.
+ * @param[out] output_data Output tensor.
+ * @param[in] output_dims NHWC output shape with reduced axes retained as 1.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR before any output write.
+ */
+arm_cmsis_nn_status arm_reduce_max_tflite_f16(const float16_t *input_data,
+                                              const cmsis_nn_dims *input_dims,
+                                              const cmsis_nn_dims *axis_dims,
+                                              float16_t *output_data,
+                                              const cmsis_nn_dims *output_dims);
+
+/**
+ * @ingroup Reduction
+ * @brief Reduces a f16 NHWC tensor to its minimum along a binary axis mask, with TFLite REDUCE_MIN results.
+ *
+ * Bit-exact with TFLM's reference_ops::ReduceGeneric with init = the largest finite half and the reducer
+ * `in < current ? in : current`, for every input: the reduction starts from +65504 (0x7bff), a NaN never
+ * replaces the running value (so a window of NaNs, or of +Inf only, gives the start value), an empty
+ * reduced domain gives the start value, and a zero mask folds each element into the start value rather than
+ * copying it. Otherwise as @ref arm_reduce_min_f16, values are selected without floating-point arithmetic,
+ * equal numeric values retain the first input in row-major order including zero signs, and scalar and MVE
+ * paths agree independently of FP controls. The arguments and their checks are those of
+ * @ref arm_reduce_min_f16. Refs #870.
+ *
+ * @param[in] input_data Input tensor.
+ * @param[in] input_dims Four NHWC extents.
+ * @param[in] axis_dims Four binary reduction flags.
+ * @param[out] output_data Output tensor.
+ * @param[in] output_dims NHWC output shape with reduced axes retained as 1.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR before any output write.
+ */
+arm_cmsis_nn_status arm_reduce_min_tflite_f16(const float16_t *input_data,
+                                              const cmsis_nn_dims *input_dims,
+                                              const cmsis_nn_dims *axis_dims,
+                                              float16_t *output_data,
+                                              const cmsis_nn_dims *output_dims);
 
 /**
  * @ingroup Reduction

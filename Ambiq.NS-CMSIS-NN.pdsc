@@ -17,7 +17,7 @@
   <repository type="git">https://github.com/AmbiqAI/ns-cmsis-nn</repository>
 
   <releases>
-    <release version="7.44.2"> <!-- x-release-please-version -->
+    <release version="7.48.0"> <!-- x-release-please-version -->
       Active development
     </release>
   </releases>
@@ -59,7 +59,7 @@
 
   <components>
     <!-- heliaCORE NN — Source variant: build the 200+ kernel sources in-tree. -->
-    <component Cclass="Machine Learning" Cgroup="NN Lib" Csub="heliaCORE" Cvariant="Source" Cvendor="Ambiq" Cversion="7.44.2" condition="CMSIS-NN"> <!-- x-release-please-version -->
+    <component Cclass="Machine Learning" Cgroup="NN Lib" Csub="heliaCORE" Cvariant="Source" Cvendor="Ambiq" Cversion="7.48.0" condition="CMSIS-NN"> <!-- x-release-please-version -->
       <description>heliaCORE NN - Ambiq's optimized superset of Arm CMSIS-NN, tuned for Apollo SoCs.</description>
       <files>
         <file category="doc" name="Documentation/html/index.html"/>
@@ -77,6 +77,8 @@
         <file category="header" name="Include/arm_nn_types_flt.h"/>
         <file category="header" name="Include/arm_nn_math_types_flt.h"/>
         <file category="header" name="Include/Internal/arm_nn_activation_flt.h"/>
+        <file category="header" name="Include/Internal/arm_nn_conv_grouped_f16.h"/>
+        <file category="header" name="Include/Internal/arm_nn_activation_lut_s16.h"/>
         <file category="header" name="Include/Internal/arm_conv1x1_opt_f16.h"/>
         <file category="header" name="Include/Internal/arm_conv1x1_opt_f32.h"/>
         <file category="header" name="Include/Internal/arm_conv_opt_f16.h"/>
@@ -91,7 +93,10 @@
         <file category="header" name="Include/Internal/arm_nn_reduce_bool.h"/>
         <file category="header" name="Include/Internal/arm_nn_reduce_extrema_flt.h"/>
         <file category="header" name="Include/Internal/arm_nn_resize_bilinear.h"/>
+        <file category="header" name="Include/Internal/arm_nn_resize_bilinear_flt.h"/>
+        <file category="header" name="Include/Internal/arm_nn_rsub_scalar.h"/>
         <file category="header" name="Include/Internal/arm_nn_s4_decode.h"/>
+        <file category="header" name="Include/Internal/arm_nn_select_word.h"/>
         <file category="header" name="Include/Internal/arm_nn_sqrt_flt.h"/>
         <file category="header" name="Include/Internal/arm_minmax_f16_common.h"/>
         <file category="header" name="Include/Internal/arm_minmax_f32_common.h"/>
@@ -172,7 +177,10 @@
         <file category="source" name="Source/BasicMathFunctions/arm_elementwise_mul_s16_batch_offset.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_elementwise_mul_s16_s8.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_elementwise_mul_s8.c"/>
+        <file category="source" name="Source/BasicMathFunctions/arm_elementwise_squared_difference_broadcast_f16.c"/>
+        <file category="source" name="Source/BasicMathFunctions/arm_elementwise_squared_difference_broadcast_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_elementwise_squared_difference_f16.c"/>
+        <file category="source" name="Source/BasicMathFunctions/arm_elementwise_squared_difference_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_elementwise_squared_difference_s16.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_elementwise_squared_difference_s8.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_elementwise_sub_broadcast_f16.c"/>
@@ -201,20 +209,27 @@
         <file category="source" name="Source/BasicMathFunctions/arm_nn_abs_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_fill_f16.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_fill_f32.c"/>
+        <file category="source" name="Source/BasicMathFunctions/arm_nn_l2_normalization_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_mean_f16.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_mean_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_neg_f16.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_neg_f32.c"/>
+        <file category="source" name="Source/BasicMathFunctions/arm_nn_sincos_f16.c"/>
+        <file category="source" name="Source/BasicMathFunctions/arm_nn_sincos_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_sqrt_f16.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_sqrt_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_reduce_max_f16.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_reduce_max_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_reduce_max_s16.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_reduce_max_s8.c"/>
+        <file category="source" name="Source/BasicMathFunctions/arm_reduce_max_tflite_f16.c"/>
+        <file category="source" name="Source/BasicMathFunctions/arm_reduce_max_tflite_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_reduce_min_f16.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_reduce_min_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_reduce_min_s16.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_reduce_min_s8.c"/>
+        <file category="source" name="Source/BasicMathFunctions/arm_reduce_min_tflite_f16.c"/>
+        <file category="source" name="Source/BasicMathFunctions/arm_reduce_min_tflite_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_reduce_sum_f16.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_reduce_sum_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_rsqrt_f16.c"/>
@@ -236,12 +251,16 @@
         <file category="source" name="Source/ComparisonFunctions/arm_equal_bool.c"/>
         <file category="source" name="Source/ComparisonFunctions/arm_equal_s32.c"/>
         <file category="source" name="Source/ComparisonFunctions/arm_greater_equal_s32.c"/>
+        <file category="source" name="Source/ComparisonFunctions/arm_greater_f32.c"/>
         <file category="source" name="Source/ComparisonFunctions/arm_greater_s32.c"/>
         <file category="source" name="Source/ComparisonFunctions/arm_less_equal_s32.c"/>
         <file category="source" name="Source/ComparisonFunctions/arm_less_s32.c"/>
         <file category="source" name="Source/ComparisonFunctions/arm_logical_and_bool.c"/>
         <file category="source" name="Source/ComparisonFunctions/arm_logical_not_bool.c"/>
         <file category="source" name="Source/ComparisonFunctions/arm_logical_or_bool.c"/>
+        <file category="source" name="Source/ComparisonFunctions/arm_nn_cast_bool_f32.c"/>
+        <file category="source" name="Source/ComparisonFunctions/arm_nn_cast_bool_s32.c"/>
+        <file category="source" name="Source/ComparisonFunctions/arm_nn_count_true.c"/>
         <file category="source" name="Source/ComparisonFunctions/arm_not_equal_bool.c"/>
         <file category="source" name="Source/ComparisonFunctions/arm_not_equal_s32.c"/>
         <file category="source" name="Source/ComparisonFunctions/arm_reduce_all_bool.c"/>
@@ -278,10 +297,14 @@
         <file category="source" name="Source/ConvolutionFunctions/arm_convolve_1x1_s8_short_k.c"/>
         <file category="source" name="Source/ConvolutionFunctions/arm_convolve_even_s4.c"/>
         <file category="source" name="Source/ConvolutionFunctions/arm_convolve_f16.c"/>
+        <file category="source" name="Source/ConvolutionFunctions/arm_convolve_f16_fast_small_kernel.c"/>
+        <file category="source" name="Source/ConvolutionFunctions/arm_convolve_f16_group_ch_mult_1.c"/>
         <file category="source" name="Source/ConvolutionFunctions/arm_convolve_f32.c"/>
         <file category="source" name="Source/ConvolutionFunctions/arm_convolve_get_buffer_sizes_s16.c"/>
         <file category="source" name="Source/ConvolutionFunctions/arm_convolve_get_buffer_sizes_s4.c"/>
         <file category="source" name="Source/ConvolutionFunctions/arm_convolve_get_buffer_sizes_s8.c"/>
+        <file category="source" name="Source/ConvolutionFunctions/arm_convolve_grouped_f16.c"/>
+        <file category="source" name="Source/ConvolutionFunctions/arm_convolve_grouped_f32.c"/>
         <file category="source" name="Source/ConvolutionFunctions/arm_convolve_s16.c"/>
         <file category="source" name="Source/ConvolutionFunctions/arm_convolve_s16_fast_small_kernel.c"/>
         <file category="source" name="Source/ConvolutionFunctions/arm_convolve_s16_group_ch_mult_1.c"/>
@@ -449,6 +472,8 @@
         <file category="source" name="Source/ReshapeFunctions/arm_reshape_f16.c"/>
         <file category="source" name="Source/ReshapeFunctions/arm_reshape_f32.c"/>
         <file category="source" name="Source/ReshapeFunctions/arm_reshape_s8.c"/>
+        <file category="source" name="Source/ReshapeFunctions/arm_resize_bilinear_f16.c"/>
+        <file category="source" name="Source/ReshapeFunctions/arm_resize_bilinear_f32.c"/>
         <file category="source" name="Source/ReshapeFunctions/arm_resize_bilinear_s8.c"/>
         <file category="source" name="Source/ReshapeFunctions/arm_resize_bilinear_s8_pow2.c"/>
         <file category="source" name="Source/ReshapeFunctions/arm_resize_nearest_neighbor_f16.c"/>
@@ -487,6 +512,8 @@
         <file category="source" name="Source/BroadcastFunctions/arm_broadcast_to_s16.c"/>
         <file category="source" name="Source/ScatterFunctions/arm_scatter_nd_s8.c"/>
         <file category="source" name="Source/ScatterFunctions/arm_scatter_nd_s16.c"/>
+        <file category="source" name="Source/SelectFunctions/arm_nn_select_word.c"/>
+        <file category="source" name="Source/SelectFunctions/arm_select_v2_f32.c"/>
         <file category="source" name="Source/SelectFunctions/arm_select_v2_s16.c"/>
         <file category="source" name="Source/SelectFunctions/arm_select_v2_s32.c"/>
         <file category="source" name="Source/SelectFunctions/arm_select_v2_s8.c"/>
@@ -504,7 +531,7 @@
          libns-cmsis-nn.a instead of compiling sources. One <file> entry per
          supported core; CMSIS-Pack pickers (Keil/CMSIS-Toolbox) resolve the
          right archive via the Dcore + Tcompiler conditions above. -->
-    <component Cclass="Machine Learning" Cgroup="NN Lib" Csub="heliaCORE" Cvariant="Prebuilt" Cvendor="Ambiq" Cversion="7.44.2" condition="CMSIS-NN"> <!-- x-release-please-version -->
+    <component Cclass="Machine Learning" Cgroup="NN Lib" Csub="heliaCORE" Cvariant="Prebuilt" Cvendor="Ambiq" Cversion="7.48.0" condition="CMSIS-NN"> <!-- x-release-please-version -->
       <description>heliaCORE NN - Ambiq's prebuilt GCC archive for Cortex-M0/M0+/M4/M55.</description>
       <files>
         <file category="doc"    name="Documentation/html/index.html"/>
