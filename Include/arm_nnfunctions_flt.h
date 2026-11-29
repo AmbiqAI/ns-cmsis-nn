@@ -2940,6 +2940,19 @@ arm_cmsis_nn_status arm_gather_nd_f32(const float32_t *params_data,
  */
 
 /**
+ * @ingroup groupElementwise
+ * @brief Compute both sine and cosine of each FP16 angle in radians.
+ * @param[in] input Contiguous FP16 angles. May exactly alias either output.
+ * @param[out] sine Sine values, one per input angle.
+ * @param[out] cosine Cosine values, one per input angle. Output ranges must be disjoint.
+ * @param[in] block_size Positive element count. Each array's byte size must fit INT32_MAX.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for null pointers, identical outputs or invalid count.
+ * @note Partial overlaps are unsupported. No caller scratch is required. Signed zero is preserved for sine,
+ * and its cosine is one. Nonfinite angles produce two quiet NaNs. Finite angles use FP32 quadrant reduction.
+ */
+arm_cmsis_nn_status arm_nn_sincos_f16(const float16_t *input, float16_t *sine, float16_t *cosine, int32_t block_size);
+
+/**
  * @addtogroup NNConv
  * @{
  */

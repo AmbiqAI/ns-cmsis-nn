@@ -43,6 +43,9 @@
 /** Direct paired FP32 sine and cosine entry is available. */
 #define ARM_NN_HAS_SINCOS_F32 1
 
+/** Direct paired FP16 sine and cosine entry is available. */
+#define ARM_NN_HAS_SINCOS_F16 1
+
 /* Direct row-wise FP32 L2 normalization. */
 #define ARM_NN_HAS_L2_NORMALIZATION_F32 1
 
