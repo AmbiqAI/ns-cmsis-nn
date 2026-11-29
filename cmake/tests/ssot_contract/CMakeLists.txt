@@ -75,7 +75,7 @@ set(EXPECTED_GROUPS
 # ----------------------------------------------------------------------------
 set(EXPECTED_COUNT_activation     21)
 set(EXPECTED_COUNT_basicmath      47)
-set(EXPECTED_COUNT_comparison      15)
+set(EXPECTED_COUNT_comparison      17)
 set(EXPECTED_COUNT_concatenation   9)
 set(EXPECTED_COUNT_convolution    50)
 set(EXPECTED_COUNT_fullyconnected 15)
@@ -97,7 +97,7 @@ set(EXPECTED_COUNT_reversesequence 2)
 set(EXPECTED_COUNT_dynamicupdateslice 2)
 set(EXPECTED_COUNT_nnsupport      32)
 
-set(EXPECTED_TOTAL 254)
+set(EXPECTED_TOTAL 256)
 
 # ----------------------------------------------------------------------------
 # Test harness: collect failures, report them all at once.

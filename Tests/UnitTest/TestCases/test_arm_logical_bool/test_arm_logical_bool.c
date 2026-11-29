@@ -292,3 +292,71 @@ void logical_reduction_rejects(void)
         output = 0xa5;
     }
 }
+
+void logical_casts_and_count(void)
+{
+    /* Offset the mask by one, covering packed reads as well as predicated tails. */
+    bool storage[259];
+    bool *input = storage + 1;
+    int32_t integers[259];
+#if ARM_NN_ENABLE_F32
+    float32_t floats[259];
+#endif
+    const int32_t lengths[] = {1, 3, 4, 5, 15, 16, 17, 191, 192, 257};
+    for (int pattern = 0; pattern < 3; ++pattern)
+    {
+        for (size_t k = 0; k < sizeof(lengths) / sizeof(lengths[0]); ++k)
+        {
+            const int32_t n = lengths[k];
+            int32_t expected_count = 0;
+            for (int32_t i = 0; i < n; ++i)
+            {
+                input[i] = pattern == 1 || (pattern == 2 && i % 5 < 2);
+                expected_count += input[i];
+            }
+            integers[0] = integers[n + 1] = -7;
+            int32_t total = -1;
+            TEST_ASSERT_EQUAL(ARM_CMSIS_NN_SUCCESS, arm_nn_cast_bool_s32(input, integers + 1, n));
+            TEST_ASSERT_EQUAL(ARM_CMSIS_NN_SUCCESS, arm_nn_count_true(input, &total, n));
+            TEST_ASSERT_EQUAL_INT32(expected_count, total);
+            TEST_ASSERT_EQUAL_INT32(-7, integers[0]);
+            TEST_ASSERT_EQUAL_INT32(-7, integers[n + 1]);
+#if ARM_NN_ENABLE_F32
+            floats[0] = floats[n + 1] = -7.0f;
+            TEST_ASSERT_EQUAL(ARM_CMSIS_NN_SUCCESS, arm_nn_cast_bool_f32(input, floats + 1, n));
+            TEST_ASSERT_TRUE(floats[0] == -7.0f && floats[n + 1] == -7.0f);
+#endif
+            for (int32_t i = 0; i < n; ++i)
+            {
+                TEST_ASSERT_EQUAL_INT32(input[i] ? 1 : 0, integers[i + 1]);
+#if ARM_NN_ENABLE_F32
+                uint32_t bits;
+                memcpy(&bits, floats + i + 1, sizeof(bits));
+                TEST_ASSERT_EQUAL_HEX32(input[i] ? 0x3f800000U : 0U, bits);
+#endif
+            }
+        }
+    }
+}
+
+void logical_casts_reject(void)
+{
+    const bool input = true;
+    int32_t output = -1;
+    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_ARG_ERROR, arm_nn_cast_bool_s32(NULL, &output, 1));
+    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_ARG_ERROR, arm_nn_cast_bool_s32(&input, NULL, 1));
+    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_ARG_ERROR, arm_nn_cast_bool_s32(&input, &output, 0));
+    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_ARG_ERROR, arm_nn_cast_bool_s32(&input, &output, INT32_MAX / 4 + 1));
+    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_ARG_ERROR, arm_nn_count_true(NULL, &output, 1));
+    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_ARG_ERROR, arm_nn_count_true(&input, NULL, 1));
+    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_ARG_ERROR, arm_nn_count_true(&input, &output, -1));
+    TEST_ASSERT_EQUAL_INT32(-1, output);
+#if ARM_NN_ENABLE_F32
+    float32_t result = -1.0f;
+    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_ARG_ERROR, arm_nn_cast_bool_f32(NULL, &result, 1));
+    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_ARG_ERROR, arm_nn_cast_bool_f32(&input, NULL, 1));
+    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_ARG_ERROR, arm_nn_cast_bool_f32(&input, &result, -1));
+    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_ARG_ERROR, arm_nn_cast_bool_f32(&input, &result, INT32_MAX / 4 + 1));
+    TEST_ASSERT_TRUE(result == -1.0f);
+#endif
+}

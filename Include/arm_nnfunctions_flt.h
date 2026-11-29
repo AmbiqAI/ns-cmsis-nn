@@ -78,6 +78,17 @@ arm_nn_l2_normalization_f32(const float32_t *input, int32_t num_rows, int32_t ro
 
 /**
  * @ingroup Comparison
+ * @brief Convert a contiguous Boolean mask to binary32 +0.0 or +1.0.
+ * @param[in] input Contiguous valid C bool objects (one-byte 0/1 on Arm).
+ * @param[out] output Contiguous result with count elements, disjoint from the input.
+ * @param[in] count Positive number of elements, at most INT32_MAX / 4.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for null pointers or invalid count.
+ * @note No caller scratch is required.
+ */
+arm_cmsis_nn_status arm_nn_cast_bool_f32(const bool *input, float32_t *output, int32_t count);
+
+/**
+ * @ingroup Comparison
  * @brief Ordered IEEE binary32 greater-than comparison with NHWC singleton broadcasting.
  * @param[in] input_1 First operand.
  * @param[in] input_1_dims Positive NHWC shape of the first operand.
