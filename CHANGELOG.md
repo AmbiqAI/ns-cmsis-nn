@@ -1,5 +1,26 @@
 # Changelog
 
+## [7.49.0](https://github.com/AmbiqAI/ns-cmsis-nn/compare/v7.48.0...v7.49.0) (2026-11-29)
+
+
+### Features
+
+* add Boolean mask casts and direct true-count reduction ([#934](https://github.com/AmbiqAI/ns-cmsis-nn/issues/934)) ([1bf1508](https://github.com/AmbiqAI/ns-cmsis-nn/commit/1bf1508a012825bfeec7296e2cd25e7125a0c62a))
+* add FP32 GREATER and SELECT_V2 with broadcasting ([#926](https://github.com/AmbiqAI/ns-cmsis-nn/issues/926)) ([21abfd4](https://github.com/AmbiqAI/ns-cmsis-nn/commit/21abfd49f6512884e85bd2309ad06c0f6d47abb1))
+* add FP32 last-axis L2 normalization for embedding heads ([#931](https://github.com/AmbiqAI/ns-cmsis-nn/issues/931)) ([1f89d66](https://github.com/AmbiqAI/ns-cmsis-nn/commit/1f89d668fa0ade7673d877367f99bc3477fbd31a))
+* add native FP16 paired sine and cosine ([#933](https://github.com/AmbiqAI/ns-cmsis-nn/issues/933)) ([e32a33a](https://github.com/AmbiqAI/ns-cmsis-nn/commit/e32a33a18df3780909c68777e47e9c12c6dd6ce5))
+* add paired FP32 sine and cosine for Cortex-M ([#932](https://github.com/AmbiqAI/ns-cmsis-nn/issues/932)) ([943cf96](https://github.com/AmbiqAI/ns-cmsis-nn/commit/943cf9677bc79ce1312e9d427e05c89df2db9c9d))
+* broadcast FP16 and FP32 squared difference ([#915](https://github.com/AmbiqAI/ns-cmsis-nn/issues/915)) ([08ca750](https://github.com/AmbiqAI/ns-cmsis-nn/commit/08ca7502f3db76975a22eeefa34caa85dde09ac1))
+* **conv:** support grouped convolution in float16 ([#236](https://github.com/AmbiqAI/ns-cmsis-nn/issues/236)) ([92448e2](https://github.com/AmbiqAI/ns-cmsis-nn/commit/92448e2c99db02fe0ee578f794e8e5b33166c781))
+* **conv:** support grouped float32 convolution ([#497](https://github.com/AmbiqAI/ns-cmsis-nn/issues/497)) ([f8e41ee](https://github.com/AmbiqAI/ns-cmsis-nn/commit/f8e41ee1ba23d606310ee4f620b4868ed54ce706))
+* **resize:** add FP32 and FP16 bilinear resize ([#923](https://github.com/AmbiqAI/ns-cmsis-nn/issues/923)) ([5f8f478](https://github.com/AmbiqAI/ns-cmsis-nn/commit/5f8f478b57c13723bd8e083fb6f88608c04b3e27))
+
+
+### Performance
+
+* **predicates:** accelerate Cortex-M4 FP32 comparison and selection ([#927](https://github.com/AmbiqAI/ns-cmsis-nn/issues/927)) ([09d823e](https://github.com/AmbiqAI/ns-cmsis-nn/commit/09d823ecf79870afe35fd171fb2d1a273417462e))
+* **predicates:** accelerate MVE FP32 comparison and broadcast selection ([#930](https://github.com/AmbiqAI/ns-cmsis-nn/issues/930)) ([b34931d](https://github.com/AmbiqAI/ns-cmsis-nn/commit/b34931d1eabdcf9a96fbf5cd5dc006594b946eea))
+
 ## [7.48.0](https://github.com/AmbiqAI/ns-cmsis-nn/compare/v7.47.2...v7.48.0) (2026-11-22)
 
 
