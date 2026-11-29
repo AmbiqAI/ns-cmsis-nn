@@ -560,6 +560,13 @@
         <file category="header" name="Include/Internal/arm_nn_compiler.h"/>
         <file category="header" name="Include/Internal/arm_nn_config.h"/>
         <file category="header" name="Include/Internal/arm_nn_vcvt_f16.h"/>
+        <!-- The inline bodies the capability macros of arm_nnfunctions.h advertise, and the headers they include. -->
+        <file category="header" name="Include/Internal/arm_nn_activation_flt.h"/>
+        <file category="header" name="Include/Internal/arm_nn_arg_extrema_flt.h"/>
+        <file category="header" name="Include/Internal/arm_nn_exp_flt.h"/>
+        <file category="header" name="Include/Internal/arm_nn_mat_mult_nt_t_flt.h"/>
+        <file category="header" name="Include/Internal/arm_nn_rbf_kernel_flt.h"/>
+        <file category="header" name="Include/Internal/arm_nn_tree_walk_flt.h"/>
 
         <file category="library" condition="ARMv6-M GCC"        name="lib/cortex-m0/libns-cmsis-nn.a"/>
         <file category="library" condition="ARMv6-M+ GCC"       name="lib/cortex-m0/libns-cmsis-nn.a"/>
