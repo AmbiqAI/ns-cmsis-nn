@@ -258,6 +258,9 @@
         <file category="source" name="Source/ComparisonFunctions/arm_logical_and_bool.c"/>
         <file category="source" name="Source/ComparisonFunctions/arm_logical_not_bool.c"/>
         <file category="source" name="Source/ComparisonFunctions/arm_logical_or_bool.c"/>
+        <file category="source" name="Source/ComparisonFunctions/arm_nn_cast_bool_f32.c"/>
+        <file category="source" name="Source/ComparisonFunctions/arm_nn_cast_bool_s32.c"/>
+        <file category="source" name="Source/ComparisonFunctions/arm_nn_count_true.c"/>
         <file category="source" name="Source/ComparisonFunctions/arm_not_equal_bool.c"/>
         <file category="source" name="Source/ComparisonFunctions/arm_not_equal_s32.c"/>
         <file category="source" name="Source/ComparisonFunctions/arm_reduce_all_bool.c"/>

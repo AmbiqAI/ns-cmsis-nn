@@ -69,6 +69,8 @@
         "^arm_less",
         "^arm_logical_(and|or|not)_bool$",
         "^arm_mean",
+        "^arm_nn_cast_bool_",
+        "^arm_nn_count_true$",
         "^arm_nn_l2_normalization_",
         "^arm_nn_mean",
         "^arm_not_equal",
