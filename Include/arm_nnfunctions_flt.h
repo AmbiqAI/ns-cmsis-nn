@@ -2948,7 +2948,8 @@ arm_cmsis_nn_status arm_gather_nd_f32(const float32_t *params_data,
  * @param[in] block_size Positive element count. Each array's byte size must fit INT32_MAX.
  * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for null pointers, identical outputs or invalid count.
  * @note Partial overlaps are unsupported. No caller scratch is required. Signed zero is preserved for sine,
- * and its cosine is one. Nonfinite angles produce two quiet NaNs. Finite angles use FP32 quadrant reduction.
+ * and its cosine is one. Nonfinite angles produce two quiet NaNs. For finite inputs under round-to-nearest,
+ * each output is within one binary16 ULP of the corresponding exact function rounded to binary16.
  */
 arm_cmsis_nn_status arm_nn_sincos_f16(const float16_t *input, float16_t *sine, float16_t *cosine, int32_t block_size);
 
