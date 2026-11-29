@@ -35,6 +35,7 @@ if (ARM_NN_ENABLE_F32)
                       arm_maximum_f32.c
                       arm_argmin_f32.c
                       arm_argmax_f32.c
+                      arm_nn_l2_normalization_f32.c
                       arm_nn_mean_f32.c
                       arm_reduce_max_f32.c
                       arm_reduce_min_f32.c

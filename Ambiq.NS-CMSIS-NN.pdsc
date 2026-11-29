@@ -209,6 +209,7 @@
         <file category="source" name="Source/BasicMathFunctions/arm_nn_abs_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_fill_f16.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_fill_f32.c"/>
+        <file category="source" name="Source/BasicMathFunctions/arm_nn_l2_normalization_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_mean_f16.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_mean_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_neg_f16.c"/>
