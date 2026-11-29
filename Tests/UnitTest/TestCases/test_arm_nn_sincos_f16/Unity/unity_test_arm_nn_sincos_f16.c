@@ -33,3 +33,4 @@ void test_sincos_angles(void) { sincos_angles(); }
 void test_sincos_inplace(void) { sincos_inplace(); }
 void test_sincos_special(void) { sincos_special(); }
 void test_sincos_arguments(void) { sincos_arguments(); }
+void test_sincos_all_encodings(void) { sincos_all_encodings(); }

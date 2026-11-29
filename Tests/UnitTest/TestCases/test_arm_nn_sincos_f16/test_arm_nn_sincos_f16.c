@@ -4,6 +4,7 @@
  */
 #include "arm_nnfunctions.h"
 #include "unity.h"
+#include <math.h>
 #include <string.h>
 #include "sincos_data.h"
 
@@ -82,4 +83,54 @@ static void sincos_arguments(void)
     TEST_ASSERT_EQUAL(ARM_CMSIS_NN_ARG_ERROR, arm_nn_sincos_f16(&x, &s, &c, INT32_MAX));
     TEST_ASSERT_EQUAL_FLOAT(19, s);
     TEST_ASSERT_EQUAL_FLOAT(19, c);
+}
+
+/* Encode a binary64 reference in units of a half ULP, independently of the
+ * target's half-conversion instruction and its flush-to-zero setting. */
+static uint16_t reference_bits(double value)
+{
+    const double magnitude = fabs(value);
+    int exponent;
+    const double fraction = frexp(magnitude, &exponent);
+    uint16_t bits;
+    if (magnitude < 0x1p-14)
+    {
+        bits = (uint16_t)lrint(magnitude * 0x1p24);
+    }
+    else
+    {
+        bits = (uint16_t)(lrint(fraction * 2048.0) + (exponent + 13) * 1024);
+    }
+    return value < 0.0 ? (uint16_t)(bits | 0x8000u) : bits;
+}
+
+static void sincos_all_encodings(void)
+{
+    float16_t input[32], sine[32], cosine[32];
+    for (uint32_t base = 0; base < 65536u; base += 32)
+    {
+        for (unsigned i = 0; i < 32; ++i)
+        {
+            const uint16_t bits = (uint16_t)(base + i);
+            memcpy(input + i, &bits, sizeof(bits));
+        }
+        TEST_ASSERT_EQUAL(ARM_CMSIS_NN_SUCCESS, arm_nn_sincos_f16(input, sine, cosine, 32));
+        for (unsigned i = 0; i < 32; ++i)
+        {
+            const uint16_t bits = (uint16_t)(base + i);
+            const unsigned exponent = (bits >> 10) & 31u;
+            if (exponent == 31u)
+            {
+                TEST_ASSERT_EQUAL_HEX16(0x7e00u, as_bits(sine[i]) & 0x7e00u);
+                TEST_ASSERT_EQUAL_HEX16(0x7e00u, as_bits(cosine[i]) & 0x7e00u);
+                continue;
+            }
+            const unsigned significand = (bits & 1023u) + (exponent ? 1024u : 0u);
+            const double angle = ldexp((double)significand, exponent ? (int)exponent - 25 : -24);
+            const uint16_t expected_s = reference_bits(sin(angle)) ^ (bits & 0x8000u);
+            const uint16_t expected_c = reference_bits(cos(angle));
+            TEST_ASSERT_UINT16_WITHIN(1, expected_s, as_bits(sine[i]));
+            TEST_ASSERT_UINT16_WITHIN(1, expected_c, as_bits(cosine[i]));
+        }
+    }
 }
