@@ -44,6 +44,18 @@ extern "C" {
 #if ARM_NN_ENABLE_F32
 
 /**
+ * @brief Compute both sine and cosine of each FP32 angle in radians.
+ * @param[in] input Contiguous FP32 angles. May exactly alias either output.
+ * @param[out] sine Sine values, one per input angle.
+ * @param[out] cosine Cosine values, one per input angle. Output ranges must be disjoint.
+ * @param[in] block_size Positive element count. Each array's byte size must fit INT32_MAX.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for null pointers, identical outputs or invalid count.
+ * @note Partial overlaps are unsupported. No caller scratch is required. Signed zero is preserved for sine,
+ * and its cosine is one. Nonfinite angles produce two quiet NaNs. Large finite angles use platform libm.
+ */
+arm_cmsis_nn_status arm_nn_sincos_f32(const float32_t *input, float32_t *sine, float32_t *cosine, int32_t block_size);
+
+/**
  * @ingroup Reduction
  * @brief Normalize each contiguous FP32 row across its final dimension (LiteRT L2_NORMALIZATION).
  * @param[in] input Row-major input values.
