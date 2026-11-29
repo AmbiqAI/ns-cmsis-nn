@@ -32,9 +32,10 @@
      * rounded once:
      *
      *   by default        acc = fma(d, d, acc), one fused multiply-add a term rounded once: vfma in the Helium leg,
-     *                     fmaf in the scalar leg, so both legs are the same arithmetic whatever the compiler's
-     *                     contraction. fmaf is an instruction where the target has a fused multiply-add (the
-     *                     Cortex-M4F and Cortex-M55 FPUs) and the build lets the compiler expand it.
+     *                     fmaf in the scalar leg, so neither leg's sum depends on the compiler's contraction, and
+     *                     the legs differ, NaN payloads aside, only where Helium reads a subnormal value as zero
+     *                     (below). fmaf is an instruction where the target has a fused multiply-add (the Cortex-M4F
+     *                     and Cortex-M55 FPUs) and the build lets the compiler expand it.
      *   ARM_NN_RBF_KERNEL_MUL_ADD defined (to any value) in the translation unit:
      *                     acc = acc + d * d, vmul then vadd in the Helium leg. Its rounding is fixed only where the
      *                     compiler does not contract a multiply and an add (ISO C dialects of Arm GNU, or
@@ -47,8 +48,21 @@
      * arm_nn_exp_mve_f32 in the Helium leg, unchanged (Internal/arm_nn_exp_flt.h). The stage inherits the
      * exponential's edges: a NaN argument returns that NaN with its quiet bit set, an argument below -103.97f (-inf
      * included) +0, above 88.7228317f (+inf included) +inf. A result below 2^-126 is subnormal in the scalar leg (+0
-     * under FPSCR.FZ) and +0 in the Helium leg, which flushes it whatever FPSCR holds; every other result is the same
-     * bits in both legs. A NaN that the Helium arithmetic produces is its default NaN.
+     * under FPSCR.FZ) and +0 in the Helium leg, which flushes it whatever FPSCR holds. A NaN that the Helium
+     * arithmetic produces is its default NaN.
+     *
+     * Helium arithmetic reads a subnormal operand as zero and returns a subnormal result as zero whatever FPSCR.FZ
+     * holds; the scalar arithmetic does so only under FPSCR.FZ. In the Helium leg a subnormal input or table element,
+     * difference d, term d * d (the multiply-then-add form), partial sum acc or neg_gamma is therefore zero before it
+     * is used, where the scalar leg with FZ clear keeps it, and the result can differ: a sum below 2^-126 is +0, so
+     * the argument is a zero and the result 1 where the scalar leg scales the subnormal sum (one feature, input 0,
+     * table 0x1p-65f, neg_gamma -0x1p127f: 0x3f800000 in the Helium leg, exp(-0.125) = 0x3f61eb51 in the scalar leg);
+     * a subnormal partial sum that later terms do not absorb changes a normal sum (table 0x1p-65f, 0x1p-63f: 2^-126
+     * in the Helium leg, 2^-126 + 2^-130 in the scalar leg); a subnormal neg_gamma is zero. The two legs return the
+     * same bits for a lane whose result is neither a NaN nor below 2^-126 when none of those values is subnormal as
+     * the scalar leg computes them with FZ clear: every step then has the same operands in both legs and a result that
+     * is not subnormal, and a subnormal argument gives 1 in both (the exponential's rule). arm_nn_rbf_kernel_f32's
+     * header has the worked results.
      *
      * The leg is the build's: Helium where ARM_MATH_MVEF is defined without ARM_MATH_AUTOVECTORIZE, scalar otherwise.
      * Both legs have one loop over the features, a feature a trip, so there is no feature remainder; the row remainder

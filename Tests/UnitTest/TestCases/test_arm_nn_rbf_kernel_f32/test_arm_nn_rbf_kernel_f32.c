@@ -26,6 +26,9 @@
  *   rk_literal         the stage body called with literal rows and features, as a generated module calls it.
  *   rk_entry_refusals  every argument the entry refuses (NULL arrays, rows or features below one, a table above
  *                      INT32_MAX bytes, an output overlapping the input or the table) refused with nothing written.
+ *   rk_subnormal_sums  a sum of 2^-130, and a normal sum whose first partial sum is 2^-130, through the entry: the
+ *                      Helium leg reads the subnormal partial sum as +0, the scalar leg keeps it unless the scalar
+ *                      arithmetic flushes (FPSCR.FZ, probed at run time), and every result word is held per leg.
  *   rk_special         a NaN of four encodings, both infinities, both zeros, both subnormals planted in the input or
  *                      a row; neg_gamma of either zero, NaN, either infinity, a subnormal, a large positive value; a
  *                      subnormal difference, a subnormal square, a square that overflows and a distance that
@@ -113,6 +116,13 @@ static int rk_is_normal(uint32_t bits)
 {
     const uint32_t exponent = bits & UINT32_C(0x7f800000);
     return exponent != 0 && exponent != UINT32_C(0x7f800000);
+}
+
+/* True where the scalar arithmetic keeps a subnormal product: FPSCR.FZ clear on Arm, FTZ clear on a host. */
+static int rk_scalar_keeps_subnormal(void)
+{
+    volatile float32_t root = 0x1p-65f;
+    return rk_bits(root * root) != 0;
 }
 
 /* The distance in units in the last place between two non-NaN words, on the line of every float32 in order (-0 and
@@ -525,8 +535,10 @@ static void rk_stage_normal(void)
     TEST_ASSERT_EQUAL_HEX32(s.leg[RK_BLOCK].digest, s.leg[RK_ENTRY].digest);
 #endif
     /* The cases reach the exponential's normal, subnormal and zero results (by the scalar exponential, whose
-     * subnormal results the Helium one returns as +0). */
-    TEST_ASSERT_TRUE(s.scalar[RK_BODY].zero > 0 && s.scalar[RK_BODY].subnormal > 0 && s.scalar[RK_BODY].normal > 0);
+     * subnormal results the Helium one returns as +0); where the scalar arithmetic flushes, as under FPSCR.FZ, the
+     * scalar exponential has no subnormal result to reach. */
+    TEST_ASSERT_TRUE(s.scalar[RK_BODY].zero > 0 && (s.scalar[RK_BODY].subnormal > 0 || !rk_scalar_keeps_subnormal()) &&
+                     s.scalar[RK_BODY].normal > 0);
 }
 
 /* The stage body with literal extents, as a generated module calls it, each lane held to the reference. */
@@ -620,6 +632,41 @@ static void rk_entry_refusals(void)
     rk_clear_out();
     TEST_ASSERT_EQUAL_INT(ARM_CMSIS_NN_SUCCESS, arm_nn_rbf_kernel_f32(c.input, c.table, 6, 3, g, out));
     TEST_ASSERT_TRUE(rk_guards_hold(6));
+}
+
+/* ---- Subnormal sums ---- */
+
+/* Two sums with a subnormal partial sum, through the entry, every word held per leg. The Helium leg reads a subnormal
+ * partial sum as +0 whatever FPSCR.FZ holds; the scalar leg keeps it with FZ clear and reads +0 with FZ set.
+ *
+ *   one feature, reference 0x1p-65f, input 0, neg_gamma -0x1p127f: the sum is 2^-130, subnormal. Kept, the argument
+ *   is -0.125 and the result exp(-0.125), 0x3f61eb51; read as +0, the argument is -0 and the result 1, 0x3f800000.
+ *
+ *   two features, references 0x1p-65f and 0x1p-63f, input 0, the same neg_gamma: the partial sum after the first
+ *   feature is 2^-130 and the sum is normal. Kept, the sum is 2^-126 + 2^-130 and the result exp(-2.125),
+ *   0x3df49946; read as +0, the sum is 2^-126 and the result exp(-2), 0x3e0a9555. */
+static void rk_subnormal_sums(void)
+{
+    static const float32_t input[2] = {0.0f, 0.0f};
+    static const float32_t one[1] = {0x1p-65f};
+    static const float32_t two[2] = {0x1p-65f, 0x1p-63f};
+    const int kept = !RK_HELIUM && rk_scalar_keeps_subnormal();
+    float32_t out[1];
+
+    snprintf(rk_message,
+             sizeof(rk_message),
+             "rbf subnormal sums %s: the scalar arithmetic %s a subnormal product",
+             RK_LEG,
+             rk_scalar_keeps_subnormal() ? "keeps" : "flushes");
+    TEST_MESSAGE(rk_message);
+
+    out[0] = 0.0f;
+    TEST_ASSERT_EQUAL_INT(ARM_CMSIS_NN_SUCCESS, arm_nn_rbf_kernel_f32(input, one, 1, 1, -0x1p127f, out));
+    TEST_ASSERT_EQUAL_HEX32(kept ? UINT32_C(0x3f61eb51) : UINT32_C(0x3f800000), rk_bits(out[0]));
+
+    out[0] = 0.0f;
+    TEST_ASSERT_EQUAL_INT(ARM_CMSIS_NN_SUCCESS, arm_nn_rbf_kernel_f32(input, two, 1, 2, -0x1p127f, out));
+    TEST_ASSERT_EQUAL_HEX32(kept ? UINT32_C(0x3df49946) : UINT32_C(0x3e0a9555), rk_bits(out[0]));
 }
 
 /* ---- Special values ---- */

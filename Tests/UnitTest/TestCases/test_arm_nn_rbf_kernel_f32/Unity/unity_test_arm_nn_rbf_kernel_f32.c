@@ -20,4 +20,5 @@ void test_arm_nn_rbf_kernel_f32_sum(void) { rk_sum_normal(); }
 void test_arm_nn_rbf_kernel_f32_stage(void) { rk_stage_normal(); }
 void test_arm_nn_rbf_kernel_f32_literal(void) { rk_literal(); }
 void test_arm_nn_rbf_kernel_f32_entry(void) { rk_entry_refusals(); }
+void test_arm_nn_rbf_kernel_f32_subnormal_sums(void) { rk_subnormal_sums(); }
 void test_arm_nn_rbf_kernel_f32_special(void) { rk_special_values(); }

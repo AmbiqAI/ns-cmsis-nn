@@ -2762,16 +2762,33 @@ arm_cmsis_nn_status arm_reduce_sum_f32(const float32_t *input_data,
  *
  * For each row s ascending, output[s] = exp(neg_gamma * sum_k (references[s][k] - input[k])^2). The sum runs in
  * increasing feature order from +0, with each difference rounded once and each term accumulated by one fused
- * multiply-add, fma(d, d, acc), rounded once (vfma on the Helium leg, fmaf on the scalar leg), so the two legs compute
- * the same sum bit for bit whatever the compiler's contraction. A library built with ARM_NN_RBF_KERNEL_MUL_ADD defined
- * accumulates acc + d * d instead, whose rounding the compiler's contraction setting decides. The sum is multiplied
- * once by neg_gamma and passed to arm_nn_exp_f32's body for the leg, unchanged; the stage has no clamp, so an
- * infinite or overflowing sum reaches the multiply, and a neg_gamma of zero times an infinite sum is a NaN.
+ * multiply-add, fma(d, d, acc), rounded once (vfma on the Helium leg, fmaf on the scalar leg), so neither leg's sum
+ * depends on the compiler's contraction. A library built with ARM_NN_RBF_KERNEL_MUL_ADD defined accumulates
+ * acc + d * d instead, whose rounding the compiler's contraction setting decides. The sum is multiplied once by
+ * neg_gamma and passed to arm_nn_exp_f32's body for the leg, unchanged; the stage has no clamp, so an infinite or
+ * overflowing sum reaches the multiply, and a neg_gamma of zero times an infinite sum is a NaN.
+ *
+ * Subnormal values (nonzero, magnitude below 2^-126): Helium arithmetic reads a subnormal operand as zero and returns a
+ * subnormal result as zero whatever FPSCR.FZ holds; the scalar arithmetic does so only under FPSCR.FZ. On the Helium
+ * leg a subnormal input or reference element, difference, term (the ARM_NN_RBF_KERNEL_MUL_ADD form's d * d), partial
+ * sum or neg_gamma is therefore zero before it is used, where the scalar leg with FZ clear keeps it. That changes the
+ * result where the value would have counted. A sum below 2^-126 is +0 on the Helium leg, so for a finite neg_gamma the
+ * argument is a zero and the result 1, while the scalar leg scales the subnormal sum: with one feature, input 0,
+ * reference 0x1p-65f and neg_gamma -0x1p127f the sum is 2^-130, and the scalar leg returns exp(-0.125), 0x3f61eb51,
+ * the Helium leg 1, 0x3f800000. A subnormal partial sum that later terms do not absorb changes a normal sum: with
+ * references 0x1p-65f and 0x1p-63f the partial sum after the first feature is 2^-130, the sum 2^-126 + 2^-130 on the
+ * scalar leg and 2^-126 on the Helium leg, and the results exp(-2.125), 0x3df49946, and exp(-2), 0x3e0a9555. A
+ * subnormal neg_gamma is zero on the Helium leg, so a finite sum's argument is a zero and its result 1, where the
+ * scalar leg scales the sum: a sum of 2^120 with neg_gamma -2^-130 gives exp(-2^-10), 0x3f7fc008, on the scalar leg.
  *
  * Results follow the exponential: a NaN anywhere in a row, in the input or in neg_gamma gives a NaN (its payload is
  * unspecified; on the Helium leg the default NaN of the arithmetic, quieted); an argument below -103.97f gives +0; a
- * result below 2^-126 is subnormal on the scalar leg (+0 under FPSCR.FZ) and +0 on the Helium leg; every other result
- * is the same bits on both legs. Rows are computed a block of four at a time, the last block holding the remainder,
+ * result below 2^-126 is subnormal on the scalar leg (+0 under FPSCR.FZ) and +0 on the Helium leg. The two legs
+ * return the same bits for a row whose result is neither a NaN nor below 2^-126 when no subnormal value occurs among
+ * the input, the row, neg_gamma, the differences, the terms and the partial sums as the scalar leg computes them with
+ * FZ clear: each step then has the same operands on both legs and a result that is not subnormal, so neither leg
+ * flushes, and a subnormal argument gives 1 on both (the exponential's own rule). Rows are computed a block of four at
+ * a time, the last block holding the remainder,
  * with no buffer of one value per row and no write past output[rows - 1]. No scratch or state. The body is the static
  * inline arm_nn_rbf_kernel_body_f32 of Internal/arm_nn_rbf_kernel_flt.h.
  *
@@ -2921,11 +2938,13 @@ arm_cmsis_nn_status arm_topk_v2_f32(const float32_t *input_data,
  * clear; any other v goes left iff v <= threshold, one rule, a float32 compare. A negative child ends
  * the walk with leaf_ids[t] = -child - 1; a child >= 0 is the next split.
  *
- * The NaN test is on the float's bits, (bits & 0x7FFFFFFF) > 0x7F800000, so the route is independent
+ * The NaN test is on the float's bits, (bits & 0x7FFFFFFF) > 0x7F800000, so a NaN's route is independent
  * of FPSCR and of -ffinite-math-only, and every NaN, quiet or signalling, of either sign, routes alike.
  * Infinities are not special: they are compared as floats, so +inf goes right of every finite threshold
- * and -inf goes left of it. The two zeros compare equal. Thresholds are expected finite; a writer's
- * validator holds that, and the walk does not check it.
+ * and -inf goes left of it. The two zeros compare equal. The compare is a scalar float compare, so a
+ * subnormal v or threshold follows FPSCR.FZ: with FZ set it compares as a zero (v = 2^-130 against a
+ * threshold of +0 goes right with FZ clear and left with FZ set). Thresholds are expected finite; a
+ * writer's validator holds that, and the walk does not check it.
  *
  * Limits, and why each: node_count 1..32767 (a child field is int16_t); leaf_count 1..32768 (the leaf
  * code -(leaf + 1) of an int16_t reaches -32768); tree_count 1..65535 (the uint16_t tree counter of the
