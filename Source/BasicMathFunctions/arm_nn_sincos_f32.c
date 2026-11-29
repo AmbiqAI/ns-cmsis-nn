@@ -2,31 +2,35 @@
  * SPDX-FileCopyrightText: 2026 Ambiq
  * SPDX-License-Identifier: LicenseRef-Ambiq-Apollo-SDK
  */
+/* Request the paired extension from newlib/glibc where their math header provides it. */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include "arm_nnfunctions.h"
 #include "arm_nnsupportfunctions.h"
 
 #if ARM_NN_ENABLE_F32
-    #include <math.h>
+#include <math.h>
 
-    /* Split pi/2 for Cody-Waite reduction up to 256 radians. */
-    #define NEG_PIO2_HI (-0x1.921fb4p+0f)
-    #define NEG_PIO2_MID (-0x1.4442d2p-24f)
-    #define NEG_PIO2_LO 0x1.ee59dap-50f
-    #define INV_PIO2 0x1.45f306p-1f
-    #define LIMIT_BITS 0x43800000u /* 256 */
-    #define TINY_BITS 0x39800000u  /* 2^-12 */
+/* Split pi/2 for Cody-Waite reduction up to 256 radians. */
+#define NEG_PIO2_HI (-0x1.921fb4p+0f)
+#define NEG_PIO2_MID (-0x1.4442d2p-24f)
+#define NEG_PIO2_LO 0x1.ee59dap-50f
+#define INV_PIO2 0x1.45f306p-1f
+#define LIMIT_BITS 0x43800000u /* 256 */
+#define TINY_BITS 0x39800000u  /* 2^-12 */
 
-    /* FP32 coefficients interpolated at Chebyshev nodes in z = r*r on [0,(pi/4)^2].
-     * sin(r) = r + r*z*S(z), cos(r) = 1 + z*C(z). */
-    #define S0 (-0x1.555556p-3f)
-    #define S1 0x1.11110ep-7f
-    #define S2 (-0x1.a013a8p-13f)
-    #define S3 0x1.6dbe08p-19f
-    #define C0 (-0x1p-1f)
-    #define C1 0x1.555556p-5f
-    #define C2 (-0x1.6c16bap-10f)
-    #define C3 0x1.a01298p-16f
-    #define C4 (-0x1.2474e2p-22f)
+/* FP32 coefficients interpolated at Chebyshev nodes in z = r*r on [0,(pi/4)^2].
+ * sin(r) = r + r*z*S(z), cos(r) = 1 + z*C(z). */
+#define S0 (-0x1.555556p-3f)
+#define S1 0x1.11110ep-7f
+#define S2 (-0x1.a013a8p-13f)
+#define S3 0x1.6dbe08p-19f
+#define C0 (-0x1p-1f)
+#define C1 0x1.555556p-5f
+#define C2 (-0x1.6c16bap-10f)
+#define C3 0x1.a01298p-16f
+#define C4 (-0x1.2474e2p-22f)
 
 static inline void sincos_one(float x, float *sine, float *cosine)
 {
@@ -42,9 +46,14 @@ static inline void sincos_one(float x, float *sine, float *cosine)
             arm_nn_copy_word(cosine, &nan);
             return;
         }
-        /* ISO C fallback. Toolchains with a paired libm routine may fuse these calls. */
+#if (defined(__NEWLIB__) && !defined(__PICOLIBC__) && defined(__GNU_VISIBLE) && __GNU_VISIBLE) ||                      \
+    (defined(__GLIBC__) && defined(__USE_GNU))
+        sincosf(x, sine, cosine);
+#else
+        /* ISO C fallback on other libms. */
         *sine = sinf(x);
         *cosine = cosf(x);
+#endif
         return;
     }
     if (magnitude < TINY_BITS)
@@ -63,15 +72,18 @@ static inline void sincos_one(float x, float *sine, float *cosine)
     const float sin_r = fmaf(r * z, fmaf(z, fmaf(z, fmaf(z, S3, S2), S1), S0), r);
     const float cos_r = fmaf(z, fmaf(z, fmaf(z, fmaf(z, fmaf(z, C4, C3), C2), C1), C0), 1.0f);
     const uint32_t n = (uint32_t)quadrant;
-    *sine = (n & 1u) ? cos_r : sin_r;
-    *cosine = (n & 1u) ? sin_r : cos_r;
-    if (n & 2u)
-        *sine = -*sine;
-    if ((n + 1u) & 2u)
-        *cosine = -*cosine;
+    const float sin_value = (n & 1u) ? cos_r : sin_r;
+    const float cos_value = (n & 1u) ? sin_r : cos_r;
+    uint32_t sin_bits, cos_bits;
+    arm_nn_copy_word(&sin_bits, &sin_value);
+    arm_nn_copy_word(&cos_bits, &cos_value);
+    sin_bits ^= (n & 2u) << 30;
+    cos_bits ^= ((n + 1u) & 2u) << 30;
+    arm_nn_copy_word(sine, &sin_bits);
+    arm_nn_copy_word(cosine, &cos_bits);
 }
 
-    #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
 static inline float32x4_t polynomial_step(float32x4_t coefficient, float32x4_t z, float next)
 {
     return vfmaq_f32(vdupq_n_f32(next), coefficient, z);
@@ -119,7 +131,7 @@ static inline void sincos_vector(const float *input, float *sine, float *cosine,
     vstrwq_p_f32(sine, vpselq_f32(x, sin_value, tiny), active);
     vstrwq_p_f32(cosine, vpselq_f32(vdupq_n_f32(1.0f), cos_value, tiny), active);
 }
-    #endif
+#endif
 
 arm_cmsis_nn_status arm_nn_sincos_f32(const float32_t *input, float32_t *sine, float32_t *cosine, int32_t block_size)
 {
@@ -127,16 +139,16 @@ arm_cmsis_nn_status arm_nn_sincos_f32(const float32_t *input, float32_t *sine, f
         block_size > INT32_MAX / (int32_t)sizeof(float32_t))
         return ARM_CMSIS_NN_ARG_ERROR;
 
-    #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
     for (int32_t i = 0; i < block_size; i += 4)
     {
         const int32_t remaining = block_size - i;
         sincos_vector(input + i, sine + i, cosine + i, remaining < 4 ? remaining : 4);
     }
-    #else
+#else
     for (int32_t i = 0; i < block_size; ++i)
         sincos_one(input[i], sine + i, cosine + i);
-    #endif
+#endif
     return ARM_CMSIS_NN_SUCCESS;
 }
 #endif
