@@ -347,12 +347,11 @@ __STATIC_FORCEINLINE void dw_conv_s8_mve_impl(const cmsis_nn_dw_conv_params *dw_
             {
                 const mve_pred16_t p = vctp32q((uint32_t)(output_ch - oc));
                 const int32_t idx = oc / ch_mult;
-                uint32_t lane_offs[4];
-                for (int32_t l = 0; l < 4; l++)
-                {
-                    lane_offs[l] = (uint32_t)((oc + l) / ch_mult);
-                }
-                const uint32x4_t offs = vldrwq_u32(lane_offs);
+                /* Lanes by value: no stdint pointer type */
+                uint32x4_t offs = vdupq_n_u32((uint32_t)idx);
+                offs = vsetq_lane_u32((uint32_t)((oc + 1) / ch_mult), offs, 1);
+                offs = vsetq_lane_u32((uint32_t)((oc + 2) / ch_mult), offs, 2);
+                offs = vsetq_lane_u32((uint32_t)((oc + 3) / ch_mult), offs, 3);
                 const int32x4_t mult = vldrwq_z_s32(output_mult + oc, p);
                 const int32x4_t shift = vldrwq_z_s32(output_shift + oc, p);
                 const int32x4_t init = bias ? vldrwq_z_s32(bias + oc, p) : vdupq_n_s32(0);
