@@ -2913,8 +2913,12 @@ arm_argmax_f32(const float32_t *input_data, const cmsis_nn_dims *input_dims, int
  * not overlap the input, each other or the metadata; if they do, the result is unspecified.
  *
  * No scratch and no state: each line is an insertion into the caller's outputs in index
- * order, which hold the line's best so far, O(c * k) work per line. The body is one scalar
- * loop on every backend; there is no Helium path.
+ * order, which hold the line's best so far, O(c * k) work per line. After the first k
+ * elements of a line, the scan ranks up to four candidates at once, in Helium integer lanes
+ * where ARM_MATH_MVEF is defined without ARM_MATH_AUTOVECTORIZE and as four scalar ranks
+ * otherwise, and skips a block when none of its candidates ranks above the worst kept, so
+ * none can enter the result; any other block goes through the insertion element by element,
+ * and the outputs are those of the one-element scan on every backend.
  *
  * @param[in] input_data Input tensor, NHWC.
  * @param[in] input_dims Four NHWC extents; the innermost, c, is reduced.
