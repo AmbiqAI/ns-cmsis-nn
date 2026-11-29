@@ -44,6 +44,7 @@ extern "C" {
 #if ARM_NN_ENABLE_F32
 
 /**
+ * @ingroup groupElementwise
  * @brief Compute both sine and cosine of each FP32 angle in radians.
  * @param[in] input Contiguous FP32 angles. May exactly alias either output.
  * @param[out] sine Sine values, one per input angle.
