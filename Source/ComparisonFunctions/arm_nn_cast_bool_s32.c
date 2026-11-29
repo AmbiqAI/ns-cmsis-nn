@@ -23,7 +23,7 @@ arm_cmsis_nn_status arm_nn_cast_bool_s32(const bool *input, int32_t *output, int
     {
         const mve_pred16_t pred = vctp32q(count - i);
         const uint32x4_t mask = vldrbq_z_u32((const uint8_t *)input + i, pred);
-        vstrwq_p_s32(output + i, vreinterpretq_s32_u32(mask), pred);
+        arm_nn_mve_store_word_bits(output + i, mask, pred);
     }
 #else
     #if defined(ARM_MATH_DSP) && !defined(ARM_MATH_AUTOVECTORIZE)
