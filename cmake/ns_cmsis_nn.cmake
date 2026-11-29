@@ -149,12 +149,14 @@ function(_ns_cmsis_nn_group_def group out_subdir out_patterns out_extras)
                          "arm_maximum_f32.c"
                          "arm_argmin_f32.c"
                          "arm_argmax_f32.c"
+                         "arm_nn_l2_normalization_f32.c"
                          "arm_nn_mean_f32.c"
                          "arm_reduce_max_f32.c"
                          "arm_reduce_min_f32.c"
                          "arm_reduce_max_tflite_f32.c"
                          "arm_reduce_min_tflite_f32.c"
                          "arm_reduce_sum_f32.c"
+                         "arm_nn_sincos_f32.c"
                          "arm_nn_sqrt_f32.c"
                          "arm_nn_exp_f32.c"
                          "arm_nn_rbf_kernel_f32.c"
@@ -189,12 +191,17 @@ function(_ns_cmsis_nn_group_def group out_subdir out_patterns out_extras)
                          "arm_reduce_max_tflite_f16.c"
                          "arm_reduce_min_tflite_f16.c"
                          "arm_reduce_sum_f16.c"
+                         "arm_nn_sincos_f16.c"
                          "arm_nn_sqrt_f16.c"
                          "arm_rsqrt_f16.c")
     endif()
   elseif(group STREQUAL "comparison")
     set(subdir   "ComparisonFunctions") # Numeric comparisons and Boolean logical entries.
-    set(patterns "*.c")
+    set(patterns "*_s8.c" "*_s16.c" "*_s32.c" "*_bool.c")
+    list(APPEND extras "arm_nn_count_true.c")
+    if(ARM_NN_ENABLE_F32)
+      list(APPEND extras "arm_greater_f32.c" "arm_nn_cast_bool_f32.c")
+    endif()
   elseif(group STREQUAL "concatenation")
     set(subdir   "ConcatenationFunctions")
     set(patterns "*_s8*.c" "*_s16*.c" "*_s32*.c")
@@ -215,6 +222,7 @@ function(_ns_cmsis_nn_group_def group out_subdir out_patterns out_extras)
     set(patterns "*_s4*.c" "*_s8*.c" "*_s16*.c")
     if(ARM_NN_ENABLE_F32)
       list(APPEND extras "arm_convolve_f32.c"
+                         "arm_convolve_grouped_f32.c"
                          "arm_convolve_1_x_n_f32.c"
                          "arm_convolve_1x1_f32.c"
                          "arm_depthwise_conv_f32.c"
@@ -222,6 +230,9 @@ function(_ns_cmsis_nn_group_def group out_subdir out_patterns out_extras)
     endif()
     if(ARM_NN_ENABLE_F16)
       list(APPEND extras "arm_convolve_f16.c"
+                         "arm_convolve_grouped_f16.c"
+                         "arm_convolve_f16_fast_small_kernel.c"
+                         "arm_convolve_f16_group_ch_mult_1.c"
                          "arm_convolve_1_x_n_f16.c"
                          "arm_convolve_1x1_f16.c"
                          "arm_depthwise_conv_f16.c"
@@ -342,10 +353,12 @@ function(_ns_cmsis_nn_group_def group out_subdir out_patterns out_extras)
                  "arm_space_to_depth_s16.c")
     if(ARM_NN_ENABLE_F32)
       list(APPEND extras "arm_reshape_f32.c"
+                         "arm_resize_bilinear_f32.c"
                          "arm_resize_nearest_neighbor_f32.c")
     endif()
     if(ARM_NN_ENABLE_F16)
       list(APPEND extras "arm_reshape_f16.c"
+                         "arm_resize_bilinear_f16.c"
                          "arm_resize_nearest_neighbor_f16.c")
     endif()
   elseif(group STREQUAL "softmax")
@@ -400,6 +413,10 @@ function(_ns_cmsis_nn_group_def group out_subdir out_patterns out_extras)
   elseif(group STREQUAL "select")
     set(subdir   "SelectFunctions")
     set(patterns "*_s8.c" "*_s16.c" "*_s32.c")
+    list(APPEND extras "arm_nn_select_word.c")
+    if(ARM_NN_ENABLE_F32)
+      list(APPEND extras "arm_select_v2_f32.c")
+    endif()
   elseif(group STREQUAL "reversesequence")
     set(subdir   "ReverseSequenceFunctions")
     set(patterns "*_s8.c" "*_s16.c")
