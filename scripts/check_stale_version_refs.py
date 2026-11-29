@@ -69,6 +69,7 @@ CHANGELOG_HEADING_RE = re.compile(
 ALLOWED: dict[str, str] = {
     "CHANGELOG.md": "the release history itself",
     "docs/contributing.md": "recovery-command examples (`gh workflow run ... recover_tag=vX.Y.Z`)",
+    "docs/guides/litert-micro-operator-ledger.md": "dated capability audit comparing historical release and main revisions",
     "docs/guides/releases.md": "recovery-command examples and per-release post-mortem notes",
     "astro-site/src/content/docs/contributing/index.mdx": "recovery-command examples (`gh workflow run ... recover_tag=vX.Y.Z`)",
     "astro-site/src/content/docs/contributing/releases.mdx": "recovery-command examples and per-release post-mortem notes",
