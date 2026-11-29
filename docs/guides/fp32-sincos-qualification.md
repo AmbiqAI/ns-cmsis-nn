@@ -1,6 +1,6 @@
-# FP32 sine and cosine qualification on Apollo EVBs
+# FP32 sine and cosine prototype measurements on Apollo EVBs
 
-For runtime tensors that need both outputs, prototype a paired radians entry in CORE. The tested polynomial processes four FP32 angles per vector on Cortex-M55 and one at a time on Cortex-M4. Both outputs share the quadrant calculation and the reduced angle squared. Chebyshev-node interpolation supplies short coefficients over the reduced interval. A three-part π/2 constant and fused multiply-adds keep the remainder accurate near quadrant boundaries. Inputs beyond ±256 radians use firmware libm. This threshold covers the entire encoder grid and is an implementation choice.
+This experiment compared ways to compute sine and cosine of the same FP32 tensor in radians. The tested polynomial processes four FP32 angles per vector on Cortex-M55 and one at a time on Cortex-M4. Both outputs share the quadrant calculation and the reduced angle squared. Chebyshev-node interpolation supplies short coefficients over the reduced interval. A three-part π/2 constant and fused multiply-adds keep the remainder accurate near quadrant boundaries. Inputs beyond ±256 radians use firmware libm. This threshold covers the entire encoder grid and is an implementation choice.
 
 ## Encoder workload
 
@@ -32,6 +32,8 @@ On both boards the polynomial stayed within one FP32 ULP of FP64 sine and cosine
 
 Both EVBs were restored, read back byte-for-byte against their original application backups, reset, and released after each pass.
 
-## Next implementation decision
+## Production kernel and AOT integration
 
-Use the MVE and scalar polynomial as the starting point for a paired CORE entry. Keep separate LiteRT SIN and COS semantics available, and select the pair in AOT when both consume the identical input and both outputs are live. Production work includes a portable fallback for toolchains without sincosf, independent CORE/tester coverage and qualification with shipping build flags. For this particular encoder, make the shared 75 KiB table an explicit flash-for-latency choice.
+CORE merged the paired FP32 entry with the portable fallback, independent tester fixtures and production-flag runs on both EVBs. The final encoder-grid timings were 330,432 cycles on Apollo510 and 942,956 cycles on Apollo4 Blue Plus. [Production API and qualification](https://github.com/AmbiqAI/ns-cmsis-nn/pull/932) · [Independent fixtures](https://github.com/AmbiqAI/helia-core-tester/pull/552)
+
+AOT can select the pair when both nodes consume the identical input and both outputs are live. For this encoder, a shared 75 KiB table is a separate flash-for-latency choice when the converter proves the grid constant. [AOT integration](https://github.com/AmbiqAI/helia-aot/issues/1079)
