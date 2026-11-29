@@ -98,6 +98,8 @@ jobs:
         test_arm_hard_swish_f16
         test_arm_nn_gelu_f16
         test_arm_nn_mean_f16
+        test_arm_nn_sincos_f16
+        test_arm_nn_sincos_f32
         test_arm_nn_sqrt_f16
         test_arm_reduce_sum_f16
         test_arm_rsqrt_f16
