@@ -30,8 +30,7 @@ ARM_NN_STATIC_ASSERT(offsetof(cmsis_nn_tree_node_f32, right) == 8, tree_node_rig
  * and the step budget are those arm_nn_tree_walk_f32's header states, with what each returns.
  * The counts come by value, so a caller that holds them in locals keeps them in registers across
  * the store of a leaf, which may otherwise alias the table's int32_t fields and force their
- * reload. Each visited split reads its feature through one memcpy: the tree-walk suite counts
- * those calls to observe the step budget. */
+ * reload. Each visited split reads its feature's bits through memcpy, for the NaN test. */
 static inline arm_cmsis_nn_status arm_nn_tree_walk_one_f32(const float32_t *input,
                                                            const cmsis_nn_tree_node_f32 *nodes,
                                                            int32_t node_count,
@@ -214,16 +213,11 @@ static inline arm_cmsis_nn_status arm_nn_tree_walk_values_body_f32(const float32
 
     for (int32_t tree = 0; tree < tree_count; ++tree)
     {
-        const uint32_t root = roots[tree];
         int32_t leaf;
         uint32_t word;
 
-        if (root >= (uint32_t)node_count)
-        {
-            return ARM_CMSIS_NN_ARG_ERROR;
-        }
         const arm_cmsis_nn_status status =
-            arm_nn_tree_walk_one_f32(input, nodes, node_count, leaf_count, feature_count, (int32_t)root, &leaf);
+            arm_nn_tree_reach_f32(input, nodes, node_count, leaf_count, feature_count, roots[tree], &leaf);
         if (status != ARM_CMSIS_NN_SUCCESS)
         {
             return status;

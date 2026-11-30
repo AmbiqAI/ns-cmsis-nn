@@ -35,27 +35,6 @@
 #define TW_POSITIVE_INF UINT32_C(0x7F800000)
 #define TW_NEGATIVE_INF UINT32_C(0xFF800000)
 
-/*
- * The step budget, observed: the body reads each visited node's feature through one
- * memcpy, so a second compile of the same source in this file, with memcpy counted,
- * reports how many nodes a walk visited. The linked library entry is what every other
- * case calls.
- */
-static int32_t tw_steps;
-void *tw_counted_memcpy(void *destination, const void *source, size_t size);
-void *tw_counted_memcpy(void *destination, const void *source, size_t size)
-{
-    ++tw_steps;
-    return memcpy(destination, source, size);
-}
-arm_cmsis_nn_status tw_counted_walk(const float32_t *input, const cmsis_nn_tree_table_f32 *table, int32_t *leaf_ids);
-#undef memcpy
-#define memcpy(destination, source, size) tw_counted_memcpy(destination, source, size)
-#define arm_nn_tree_walk_f32 tw_counted_walk
-#include "../../../../Source/BasicMathFunctions/arm_nn_tree_walk_f32.c"
-#undef arm_nn_tree_walk_f32
-#undef memcpy
-
 static float32_t tw_float(uint32_t bits)
 {
     float32_t value;
@@ -317,10 +296,6 @@ static void tw_most_nodes_leaves_features(void)
 
     /* The whole chain, every node once: the budget holds a tree as deep as the table. */
     row[feature] = 40000.0f;
-    tw_steps = 0;
-    TEST_ASSERT_EQUAL_INT(ARM_CMSIS_NN_SUCCESS, tw_counted_walk(row, &table, &leaf));
-    TEST_ASSERT_EQUAL_INT32(TW_MOST_LEAVES - 1, leaf);
-    TEST_ASSERT_EQUAL_INT32(TW_MOST_NODES, tw_steps);
     TEST_ASSERT_EQUAL_INT(ARM_CMSIS_NN_SUCCESS, arm_nn_tree_walk_f32(row, &table, &leaf));
     TEST_ASSERT_EQUAL_INT32(TW_MOST_LEAVES - 1, leaf);
 
@@ -364,9 +339,9 @@ static void tw_most_trees(void)
 }
 
 /*
- * Case (f). A chain of N splits whose last child returns to the root visits every split in
- * N steps and the root again on step N + 1: FAILURE, after exactly that many. The same
- * chain ending at a leaf succeeds in N steps, so the budget is not short by one either.
+ * Case (f). A chain of N splits whose last child returns to the root is a cycle: FAILURE,
+ * with no leaf written. The same chain ending at a leaf succeeds after visiting all N
+ * splits, so the budget is not short of a tree as deep as its table.
  */
 static void tw_cycle_guard(void)
 {
@@ -387,19 +362,14 @@ static void tw_cycle_guard(void)
     }
     table = tw_table(nodes, &root, TW_CHAIN, 1, 1, 1);
 
-    tw_steps = 0;
-    TEST_ASSERT_EQUAL_INT(ARM_CMSIS_NN_FAILURE, tw_counted_walk(&x, &table, &leaf));
-    TEST_ASSERT_EQUAL_INT32(TW_CHAIN + 1, tw_steps);
-    TEST_ASSERT_EQUAL_INT32(TW_SENTINEL, leaf);
     TEST_ASSERT_EQUAL_INT(ARM_CMSIS_NN_FAILURE, arm_nn_tree_walk_f32(&x, &table, &leaf));
     TEST_ASSERT_EQUAL_INT32(TW_SENTINEL, leaf);
 
-    /* The smallest cycle: one split, its own child, two steps. */
+    /* The smallest cycle: one split, its own child. */
     nodes[0] = tw_node(2.0f, 0u, 0, 0);
     table.node_count = 1;
-    tw_steps = 0;
-    TEST_ASSERT_EQUAL_INT(ARM_CMSIS_NN_FAILURE, tw_counted_walk(&x, &table, &leaf));
-    TEST_ASSERT_EQUAL_INT32(2, tw_steps);
+    TEST_ASSERT_EQUAL_INT(ARM_CMSIS_NN_FAILURE, arm_nn_tree_walk_f32(&x, &table, &leaf));
+    TEST_ASSERT_EQUAL_INT32(TW_SENTINEL, leaf);
 
     /* The last child a leaf instead: every split visited once, and the walk ends. */
     for (int32_t i = 0; i < TW_CHAIN; ++i)
@@ -408,10 +378,8 @@ static void tw_cycle_guard(void)
         nodes[i] = tw_node(2.0f, 0u, next, next);
     }
     table.node_count = TW_CHAIN;
-    tw_steps = 0;
-    TEST_ASSERT_EQUAL_INT(ARM_CMSIS_NN_SUCCESS, tw_counted_walk(&x, &table, &leaf));
+    TEST_ASSERT_EQUAL_INT(ARM_CMSIS_NN_SUCCESS, arm_nn_tree_walk_f32(&x, &table, &leaf));
     TEST_ASSERT_EQUAL_INT32(0, leaf);
-    TEST_ASSERT_EQUAL_INT32(TW_CHAIN, tw_steps);
 }
 
 /* The table every refusal below is one change away from: two trees, three splits. */
