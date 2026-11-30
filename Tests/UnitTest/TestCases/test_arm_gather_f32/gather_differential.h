@@ -8,7 +8,7 @@
 
 /* The differential cases: arm_gather_f32, and arm_gather_nd_f32 and, where binary16 is built,
  * arm_gather_f16 and arm_gather_nd_f16 (all four share Include/Internal/arm_nn_gather_common.h),
- * against the bodies they had (gather_previous.h).
+ * against their bodies on main (gather_previous.h).
  *
  * Each case first holds the library's prepare step (arm_nn_gather_prepare or
  * arm_nn_gather_nd_prepare) to the previous one on the same arguments: the statuses, and for an
@@ -491,7 +491,7 @@ static void gd_report(const char *what, unsigned long before_cases, unsigned lon
 }
 
 /* Input extents: zero, one, small, a vector's width on each side, and 127, 128 and 129 on each
- * side of the small-extent gate. Index extents stay small so the indices fit their buffer. */
+ * side of 2^7. Index extents stay small so the indices fit their buffer. */
 static const int32_t gd_extents[] = {1, 1, 2, 3, 4, 5, 7, 8, 127, 128, 129, 0};
 static const int32_t gd_index_extents[] = {1, 2, 3, 4, 0};
 
@@ -761,8 +761,8 @@ static void gd_refusals(void)
         }
         gd_large(kind, 46341, 46341, 1, 0, "rows of 46341");
         gd_large(kind, 2, INT32_C(268435456), 1, 0, "two rows of 2^28");
-        gd_large(kind, 1, 127, 1, 126, "gate");
-        gd_large(kind, 1, 128, 1, 127, "gate");
+        gd_large(kind, 1, 127, 1, 126, "axis of 127");
+        gd_large(kind, 1, 128, 1, 127, "axis of 128");
     }
     for (int kind = 0; kind < GD_KINDS; ++kind)
     {
@@ -791,23 +791,18 @@ static void gd_refusals(void)
 }
 
 /* The count step alone: arm_nn_gather_count against gp_gather_count at ranks 0 to 4 and element
- * sizes 1, 2, 4 and 8, over extents on each side of the small-extent gate (127, 128) and of the
+ * sizes 1, 2, 4 and 8, over extents on each side of 2^7 (127, 128) and of the
  * byte limits (INT32_MAX / 8, / 4, / 2, / 1 and their neighbours), negative extents, and two
  * extents over powers of two and their neighbours with the others 1. A decision differs when
  * the results differ or, where both accept, the counts. */
 static unsigned long gd_count_cases;
 static unsigned long gd_count_differences;
-static unsigned long gd_count_sides[2][2];
 
 static void gd_count_case(const int32_t *shape, int32_t rank, size_t element_size)
 {
     size_t fresh = 7, previous = 7;
     const int32_t got = arm_nn_gather_count(shape, rank, element_size, &fresh);
     const int32_t want = gp_gather_count(shape, rank, element_size, &previous);
-    int32_t any = 0;
-    for (int32_t d = 0; d < rank; ++d)
-        any |= shape[d];
-    ++gd_count_sides[any >= 0 && any < 128][want != 0];
     ++gd_count_cases;
     if (got != want || (want && fresh != previous))
     {
@@ -901,14 +896,9 @@ static void gd_counts(void)
     }
     snprintf(gd_message,
              sizeof(gd_message),
-             "differential counts: %lu cases, %lu differences; inside the gate %lu accepted %lu refused, outside %lu "
-             "accepted %lu refused",
+             "differential counts: %lu cases, %lu differences",
              gd_count_cases,
-             gd_count_differences,
-             gd_count_sides[1][1],
-             gd_count_sides[1][0],
-             gd_count_sides[0][1],
-             gd_count_sides[0][0]);
+             gd_count_differences);
     TEST_MESSAGE(gd_message);
     TEST_ASSERT_EQUAL_UINT32(0, (uint32_t)gd_count_differences);
 }

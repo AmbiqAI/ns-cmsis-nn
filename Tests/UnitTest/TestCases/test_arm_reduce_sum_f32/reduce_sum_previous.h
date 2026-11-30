@@ -6,9 +6,10 @@
  */
 #pragma once
 
-/* The float32 REDUCE_SUM body as it was at 84bdc0c3 (Source/BasicMathFunctions/arm_reduce_sum_f32.c),
- * every function renamed from arm_reduce_sum_ to rp_reduce_sum_ and the entry made static, copied so
- * that no later change to the library reaches it. It is compiled only by this suite, as the
+/* The float32 REDUCE_SUM body as it is on main at 603dfdbd, the merge base of this branch
+ * (Source/BasicMathFunctions/arm_reduce_sum_f32.c from its includes on), every function renamed
+ * from arm_reduce_sum_ to rp_reduce_sum_ and the entry made static, nothing else changed, copied
+ * so that no later change to the library reaches it. It is compiled only by this suite, as the
  * reference the differential cases hold arm_reduce_sum_f32 to: status and every output byte. Its
  * volatile accumulators and its scalar vadd.f32 keep the summation order of the library's at any
  * level. */
@@ -29,10 +30,10 @@
 
 // Generic fallback: reduce any axis-mask combination
 static arm_cmsis_nn_status rp_reduce_sum_generic_f32_legacy(const float32_t *input_data,
-                                                            const cmsis_nn_dims *input_dims,
-                                                            const cmsis_nn_dims *axis_dims,
-                                                            float32_t *output_data,
-                                                            const cmsis_nn_dims *output_dims)
+                                                             const cmsis_nn_dims *input_dims,
+                                                             const cmsis_nn_dims *axis_dims,
+                                                             float32_t *output_data,
+                                                             const cmsis_nn_dims *output_dims)
 {
     const int32_t H = input_dims->h;
     const int32_t W = input_dims->w;
@@ -78,10 +79,10 @@ static arm_cmsis_nn_status rp_reduce_sum_generic_f32_legacy(const float32_t *inp
 
 // Refs #484.
 static arm_cmsis_nn_status rp_reduce_sum_generic_f32(const float32_t *input_data,
-                                                     const cmsis_nn_dims *input_dims,
-                                                     const cmsis_nn_dims *axis_dims,
-                                                     float32_t *output_data,
-                                                     const cmsis_nn_dims *output_dims)
+                                                      const cmsis_nn_dims *input_dims,
+                                                      const cmsis_nn_dims *axis_dims,
+                                                      float32_t *output_data,
+                                                      const cmsis_nn_dims *output_dims)
 {
     const int32_t dims[4] = {input_dims->n, input_dims->h, input_dims->w, input_dims->c};
     const int32_t axes[4] = {axis_dims->n, axis_dims->h, axis_dims->w, axis_dims->c};
@@ -141,10 +142,10 @@ static arm_cmsis_nn_status rp_reduce_sum_generic_f32(const float32_t *input_data
     #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
 // Channel-preserving spatial reductions. Refs #484.
 static void rp_reduce_sum_spatial_mve_f32(const float32_t *input_data,
-                                          int32_t outer,
-                                          int32_t reduction,
-                                          int32_t inner,
-                                          float32_t *output_data)
+                                           int32_t outer,
+                                           int32_t reduction,
+                                           int32_t inner,
+                                           float32_t *output_data)
 {
     for (int32_t row = 0; row < outer; ++row)
     {
@@ -165,10 +166,10 @@ static void rp_reduce_sum_spatial_mve_f32(const float32_t *input_data,
 
 // Keep scalar FP controls and sequential accumulation under -Ofast. Refs #484.
 static void rp_reduce_sum_spatial_scalar_f32(const float32_t *input_data,
-                                             int32_t outer,
-                                             int32_t reduction,
-                                             int32_t inner,
-                                             float32_t *output_data)
+                                              int32_t outer,
+                                              int32_t reduction,
+                                              int32_t inner,
+                                              float32_t *output_data)
 {
     for (int32_t row = 0; row < outer; ++row)
     {
@@ -189,10 +190,10 @@ static void rp_reduce_sum_spatial_scalar_f32(const float32_t *input_data,
     #else
 // Portable spatial accumulation. Refs #484.
 static void rp_reduce_sum_spatial_portable_f32(const float32_t *input_data,
-                                               float32_t *output_data,
-                                               int32_t outer,
-                                               int32_t reduction,
-                                               int32_t inner)
+                                                float32_t *output_data,
+                                                int32_t outer,
+                                                int32_t reduction,
+                                                int32_t inner)
 {
     for (int32_t row = 0; row < outer; ++row)
     {
@@ -213,9 +214,9 @@ static void rp_reduce_sum_spatial_portable_f32(const float32_t *input_data,
 
 // Fast path: reduced axes form a contiguous suffix -> row sums
 static arm_cmsis_nn_status rp_reduce_sum_flatten_last_dims_f32(const float32_t *input_data,
-                                                               float32_t *output_data,
-                                                               int32_t outer_size,
-                                                               int32_t inner_size)
+                                                                float32_t *output_data,
+                                                                int32_t outer_size,
+                                                                int32_t inner_size)
 {
     for (int32_t i = 0; i < outer_size; ++i)
     {
@@ -253,10 +254,10 @@ static arm_cmsis_nn_status rp_reduce_sum_flatten_last_dims_f32(const float32_t *
  *
  */
 static arm_cmsis_nn_status rp_reduce_sum_f32(const float32_t *input_data,
-                                             const cmsis_nn_dims *input_dims,
-                                             const cmsis_nn_dims *axis_dims,
-                                             float32_t *output_data,
-                                             const cmsis_nn_dims *output_dims)
+                                       const cmsis_nn_dims *input_dims,
+                                       const cmsis_nn_dims *axis_dims,
+                                       float32_t *output_data,
+                                       const cmsis_nn_dims *output_dims)
 {
     if (!input_data || !input_dims || !axis_dims || !output_data || !output_dims)
     {
@@ -328,26 +329,4 @@ static arm_cmsis_nn_status rp_reduce_sum_f32(const float32_t *input_data,
  * @} end of Reduction group
  */
 
-#endif /* ARM_NN_ENABLE_F32 */
-
-#if ARM_NN_ENABLE_F32
-/* The spatial branch's bound as it was in rp_reduce_sum_f32, alone (the sizes array, the loop and
- * its flag, verbatim): whether the element count of four positive extents stays at most
- * INT32_MAX, which selects the spatial bodies. */
-static bool rp_reduce_sum_spatial_fits(const cmsis_nn_dims *input_dims)
-{
-    const int32_t sizes[4] = {input_dims->n, input_dims->h, input_dims->w, input_dims->c};
-    int32_t elements = 1;
-    bool fits = true;
-    for (int32_t i = 0; i < 4; ++i)
-    {
-        if (sizes[i] > INT32_MAX / elements)
-        {
-            fits = false;
-            break;
-        }
-        elements *= sizes[i];
-    }
-    return fits;
-}
 #endif /* ARM_NN_ENABLE_F32 */

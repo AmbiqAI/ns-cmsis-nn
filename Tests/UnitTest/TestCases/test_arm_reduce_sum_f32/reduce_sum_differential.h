@@ -6,7 +6,7 @@
  */
 #pragma once
 
-/* The differential cases: arm_reduce_sum_f32 against the body it had (reduce_sum_previous.h), on
+/* The differential cases: arm_reduce_sum_f32 against its body on main (reduce_sum_previous.h), on
  * the same input, each writing into its own guarded output. A case differs when the statuses
  * differ, when any byte of the two outputs differs (guards included), when a guard of the
  * entry's output moved, or when the input changed. Every buffer is prepared and compared over
@@ -16,8 +16,7 @@
  *
  * The entry refuses only missing pointers: a shape whose element count passes INT32_MAX is not
  * refused but leaves the spatial branch for the suffix or generic one, which would read it, so
- * no such shape can run here. The spatial branch's own decision is held apart from any shape by
- * rd_fits, below. */
+ * no such shape can run here. */
 
 #include "reduce_sum_previous.h"
 #include <stdio.h>
@@ -200,7 +199,7 @@ static void rd_report(const char *what, unsigned long before_cases, unsigned lon
 }
 
 /* The extents of the shape sweep: one, small, a vector's width on each side, and 127, 128 and
- * 129 on each side of the small-extent gate. */
+ * 129 on each side of 2^7. */
 static const int32_t rd_extents[] = {1, 2, 3, 4, 5, 7, 8, 127, 128, 129};
 #define RD_EXTENTS ((int)(sizeof(rd_extents) / sizeof(rd_extents[0])))
 
@@ -317,52 +316,4 @@ static void rd_refusals(void)
         }
     }
     rd_report("refusals", before_cases, before_differences);
-}
-
-/* The small-extent gate's premise, on the previous bound alone (rp_reduce_sum_spatial_fits): it
- * accepts every shape of four extents in [1, 127], the domain where arm_reduce_sum_f32 now skips
- * it, here every 4-tuple over 1 to 5, 63 to 65 and 126 to 127 (127^4 is the largest count of the
- * domain and the bound is monotone in each extent); and just outside the gate, where the bound
- * still runs, it accepts and refuses as the count says (128^4 = 2^28 accepted; 128^3 x 1024 =
- * 2^31 refused; 46341^2 refused, 46340^2 accepted). The entry's other side, the bound itself, is
- * the previous loop unchanged. */
-static void rd_fits(void)
-{
-    const int32_t inside[] = {1, 2, 3, 4, 5, 63, 64, 65, 126, 127};
-    const int n = (int)(sizeof(inside) / sizeof(inside[0]));
-    unsigned long cases = 0, refused = 0;
-    for (int a = 0; a < n; ++a)
-        for (int b = 0; b < n; ++b)
-            for (int c = 0; c < n; ++c)
-                for (int e = 0; e < n; ++e)
-                {
-                    const cmsis_nn_dims dims = {inside[a], inside[b], inside[c], inside[e]};
-                    ++cases;
-                    refused += !rp_reduce_sum_spatial_fits(&dims);
-                }
-    const struct
-    {
-        cmsis_nn_dims dims;
-        bool fits;
-    } outside[] = {{{128, 128, 128, 128}, true},
-                   {{128, 128, 128, 1024}, false},
-                   {{128, 128, 128, 1023}, true},
-                   {{46341, 46341, 1, 1}, false},
-                   {{46340, 46340, 1, 1}, true},
-                   {{1, 1, 1, INT32_MAX}, true},
-                   {{2, 1, 1, INT32_C(1073741824)}, false},
-                   {{128, 1, 1, 1}, true}};
-    unsigned long wrong = 0;
-    for (unsigned i = 0; i < sizeof(outside) / sizeof(outside[0]); ++i)
-        wrong += rp_reduce_sum_spatial_fits(&outside[i].dims) != outside[i].fits;
-    snprintf(rd_message,
-             sizeof(rd_message),
-             "differential fits: %lu shapes inside the gate, %lu refused; %u outside, %lu decided otherwise",
-             cases,
-             refused,
-             (unsigned)(sizeof(outside) / sizeof(outside[0])),
-             wrong);
-    TEST_MESSAGE(rd_message);
-    TEST_ASSERT_EQUAL_UINT32(0, (uint32_t)refused);
-    TEST_ASSERT_EQUAL_UINT32(0, (uint32_t)wrong);
 }

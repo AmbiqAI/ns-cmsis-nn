@@ -8,7 +8,7 @@
 
 /* The differential cases: arm_argmax_f32 and arm_argmin_f32, and where binary16 is built
  * arm_argmax_f16 and arm_argmin_f16 (all four share Include/Internal/arm_nn_arg_extrema_flt.h),
- * against the body they share as it was (arg_extrema_previous.h), on the same input, each
+ * against the body they share on main (arg_extrema_previous.h), on the same input, each
  * writing into its own guarded output. A case differs when the statuses differ, when any byte
  * of the two outputs differs (guards included), when a guard of the entry's output moved, or
  * when the input changed. Every buffer is checked over what the case can touch and AD_GUARD
@@ -105,6 +105,46 @@ static long ad_small_count(const cmsis_nn_dims *dims)
     return count <= AD_CAP ? (long)count : -1;
 }
 
+/* The decision the previous body makes before it runs a line, for a shape with buffers: its
+ * argument, sign and reduced-axis checks and its two ap_arg_count bounds, in the order
+ * ap_arg_extrema makes them, then the line counts its loops take. On success, *lines is the
+ * output's count, and the outer, inner and reduced counts are set where it is not zero. */
+static arm_cmsis_nn_status ad_previous_lines(const cmsis_nn_dims *input_dims,
+                                             int32_t axis,
+                                             size_t width,
+                                             size_t *outer,
+                                             size_t *inner,
+                                             size_t *reduction,
+                                             uint64_t *lines)
+{
+    if (!input_dims || axis < 0 || axis > 3)
+        return ARM_CMSIS_NN_ARG_ERROR;
+    const int32_t dims[4] = {input_dims->n, input_dims->h, input_dims->w, input_dims->c};
+    int32_t out[4] = {dims[0], dims[1], dims[2], dims[3]};
+    for (int32_t d = 0; d < 4; ++d)
+        if (dims[d] < 0)
+            return ARM_CMSIS_NN_ARG_ERROR;
+    if (dims[axis] == 0)
+        return ARM_CMSIS_NN_ARG_ERROR;
+    out[axis] = 1;
+    size_t input_count;
+    size_t output_count;
+    if (!ap_arg_count(dims, width, &input_count) || !ap_arg_count(out, sizeof(int32_t), &output_count))
+        return ARM_CMSIS_NN_ARG_ERROR;
+    *lines = output_count;
+    if (output_count)
+    {
+        *outer = 1;
+        *inner = 1;
+        for (int32_t d = 0; d < axis; ++d)
+            *outer *= (size_t)dims[d];
+        for (int32_t d = axis + 1; d < 4; ++d)
+            *inner *= (size_t)dims[d];
+        *reduction = (size_t)dims[axis];
+    }
+    return ARM_CMSIS_NN_SUCCESS;
+}
+
 /* outer * inner * reduction, or UINT64_MAX where it passes 64 bits. */
 static uint64_t ad_product3(size_t outer, size_t inner, size_t reduction)
 {
@@ -118,10 +158,10 @@ static uint64_t ad_product3(size_t outer, size_t inner, size_t reduction)
 
 /* One case: entry `entry` and the previous body on ad_bits[0, count) (count elements of the
  * entry's width, the low half of each word for binary16). A shape whose elements exceed
- * AD_CAP is run only where the previous chain refuses it, so neither body reads past the
+ * AD_CAP is run only where the previous body refuses it, so neither body reads past the
  * buffer; one it accepts is left to the decision cases (ad_decided_only counts them). Before
  * a run, the library's own decision (arm_nn_arg_extrema_lines) is held to the shape: a body
- * that would accept a shape the previous chain refuses, or plan more elements than the shape
+ * that would accept a shape the previous body refuses, or plan more elements than the shape
  * holds, differs without being run, so a wrong body fails the case instead of reading past
  * the buffers. */
 static void
@@ -138,7 +178,7 @@ ad_case(const char *pattern, int entry, const cmsis_nn_dims *dims, int32_t axis,
     {
         size_t outer, inner, reduction;
         uint64_t lines;
-        if (ap_arg_lines(dims, axis, width, &outer, &inner, &reduction, &lines) == ARM_CMSIS_NN_SUCCESS && lines != 0)
+        if (ad_previous_lines(dims, axis, width, &outer, &inner, &reduction, &lines) == ARM_CMSIS_NN_SUCCESS && lines != 0)
         {
             if (plans_lines)
             {
@@ -159,7 +199,7 @@ ad_case(const char *pattern, int entry, const cmsis_nn_dims *dims, int32_t axis,
         {
             snprintf(ad_message,
                      sizeof(ad_message),
-                     "difference: %s %s dims {%ld, %ld, %ld, %ld} axis %ld planned against the previous chain, not run",
+                     "difference: %s %s dims {%ld, %ld, %ld, %ld} axis %ld planned against the previous body, not run",
                      ad_names[entry],
                      pattern,
                      dims ? (long)dims->n : -1L,
@@ -342,7 +382,7 @@ static void ad_report(const char *what, unsigned long before_cases, unsigned lon
 }
 
 /* The extents of the shape sweep: zero, one, small, a vector's width on each side, and 127,
- * 128 and 129 on each side of the small-extent gate. */
+ * 128 and 129 on each side of 2^7. */
 static const int32_t ad_extents[] = {0, 1, 2, 3, 4, 5, 7, 8, 127, 128, 129};
 #define AD_EXTENTS ((int)(sizeof(ad_extents) / sizeof(ad_extents[0])))
 
@@ -493,9 +533,9 @@ static void ad_refusals(void)
 }
 
 /* The decision cases: the library's argument checks (arm_nn_arg_extrema_lines) against the
- * previous chain (ap_arg_lines) on shapes no buffer can hold, so both sides of the
- * small-extent gate and of every refusal threshold of the chain are reached without running
- * a line: extents of 127 and 128 (the gate), 46340 and 46341 (a pair above INT32_MAX),
+ * previous body's (ad_previous_lines) on shapes no buffer can hold, so both sides of every
+ * refusal threshold of the two are reached without running a line: extents of 127 and 128
+ * (either side of 2^7), 46340 and 46341 (a pair above INT32_MAX),
  * 2^29 - 1 and 2^29, 2^30 - 1 and 2^30 (the byte bounds at four and two bytes), INT32_MAX,
  * negative extents, and pairs and triples of powers of two and their neighbours whose
  * products cross 2^29, 2^30, 2^31 and wrap 64 bits. A decision differs when the statuses
@@ -503,7 +543,6 @@ static void ad_refusals(void)
  * outer, inner or reduced counts. */
 static unsigned long ad_decisions;
 static unsigned long ad_decision_differences;
-static unsigned long ad_sides[2][2];
 
 static void ad_decide(const int32_t d[4], int32_t axis, size_t width)
 {
@@ -512,7 +551,7 @@ static void ad_decide(const int32_t d[4], int32_t axis, size_t width)
     uint64_t old_lines = 0;
     size_t new_outer = 0, new_inner = 0, new_reduction = 0;
     const arm_cmsis_nn_status want =
-        ap_arg_lines(&dims, axis, width, &old_outer, &old_inner, &old_reduction, &old_lines);
+        ad_previous_lines(&dims, axis, width, &old_outer, &old_inner, &old_reduction, &old_lines);
     const arm_cmsis_nn_status got =
         arm_nn_arg_extrema_lines(&dims, axis, width, &new_outer, &new_inner, &new_reduction);
     int differs = got != want;
@@ -522,8 +561,6 @@ static void ad_decide(const int32_t d[4], int32_t axis, size_t width)
         if (old_lines != 0)
             differs |= new_outer != old_outer || new_inner != old_inner || new_reduction != old_reduction;
     }
-    const int gated = (d[0] | d[1] | d[2] | d[3]) >= 0 && (d[0] | d[1] | d[2] | d[3]) < 128;
-    ++ad_sides[gated][want == ARM_CMSIS_NN_SUCCESS];
     ++ad_decisions;
     if (differs)
     {
@@ -646,14 +683,9 @@ static void ad_decisions_sweep(void)
     ++ad_decisions;
     snprintf(ad_message,
              sizeof(ad_message),
-             "differential decisions: %lu cases, %lu differences; inside the gate %lu accepted %lu refused, outside "
-             "%lu accepted %lu refused",
+             "differential decisions: %lu cases, %lu differences",
              ad_decisions,
-             ad_decision_differences,
-             ad_sides[1][1],
-             ad_sides[1][0],
-             ad_sides[0][1],
-             ad_sides[0][0]);
+             ad_decision_differences);
     TEST_MESSAGE(ad_message);
     TEST_ASSERT_EQUAL_UINT32(0, (uint32_t)ad_decision_differences);
 }

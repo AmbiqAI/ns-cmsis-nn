@@ -6,16 +6,17 @@
  */
 #pragma once
 
-/* The float GATHER and GATHER_ND bodies as they were at 84bdc0c3
- * (Include/Internal/arm_nn_gather_common.h and the four entries of Source/GatherFunctions/),
- * every helper renamed from arm_nn_gather_ to gp_gather_ and every entry from arm_gather_ to a
- * static gp_gather_, copied so that no later change to the library reaches them. They are
- * compiled only by this suite, as the reference the differential cases hold arm_gather_f32,
- * arm_gather_f16, arm_gather_nd_f32 and arm_gather_nd_f16 to: status, every output byte, and
- * the plans of the two prepare steps. The row copies call the library's arm_memcpy_f32 and
- * arm_memcpy_f16, which this change leaves alone. */
+/* The float GATHER and GATHER_ND bodies as they are on main at 603dfdbd, the merge base of this
+ * branch: Include/Internal/arm_nn_gather_common.h from its includes on, without its include guard,
+ * and after it, inside its float block, the four entries of Source/GatherFunctions/ (arm_gather_f32.c,
+ * arm_gather_nd_f32.c, arm_gather_f16.c and arm_gather_nd_f16.c, each after its includes). Every
+ * helper is renamed from arm_nn_gather_ to gp_gather_, ARM_NN_GATHER_COPY_DEFINE to
+ * GP_GATHER_COPY_DEFINE, and every entry from arm_gather_ to gp_gather_ and made static; nothing
+ * else changed. Copied so that no later change to the library reaches them, they are compiled only
+ * by this suite, as the reference the differential cases hold arm_gather_f32, arm_gather_f16,
+ * arm_gather_nd_f32 and arm_gather_nd_f16 to: status, every output byte, and the plans of the two
+ * prepare steps. The row copies call the library's arm_memcpy_f32 and arm_memcpy_f16. */
 
-#include "arm_nnfunctions.h"
 #include "arm_nnsupportfunctions.h"
 
 #if ARM_NN_FLOAT_API_ENABLED
@@ -91,14 +92,14 @@ __STATIC_FORCEINLINE size_t gp_gather_product(const int32_t *shape, int32_t begi
 }
 
 __STATIC_FORCEINLINE arm_cmsis_nn_status gp_gather_prepare(const void *input_data,
-                                                           const cmsis_nn_dims *input_dims,
-                                                           const int32_t *indices_data,
-                                                           const cmsis_nn_dims *indices_dims,
-                                                           const cmsis_nn_gather_params *params,
-                                                           void *output_data,
-                                                           const cmsis_nn_dims *output_dims,
-                                                           size_t element_size,
-                                                           gp_gather_plan *plan)
+                                                               const cmsis_nn_dims *input_dims,
+                                                               const int32_t *indices_data,
+                                                               const cmsis_nn_dims *indices_dims,
+                                                               const cmsis_nn_gather_params *params,
+                                                               void *output_data,
+                                                               const cmsis_nn_dims *output_dims,
+                                                               size_t element_size,
+                                                               gp_gather_plan *plan)
 {
     if (input_dims == NULL || indices_dims == NULL || params == NULL || output_dims == NULL)
     {
@@ -132,7 +133,8 @@ __STATIC_FORCEINLINE arm_cmsis_nn_status gp_gather_prepare(const void *input_dat
     int32_t input_shape[4];
     int32_t indices_shape[4];
     int32_t output_shape[4] = {0};
-    if (!gp_gather_shape(input_dims, rank, input_shape) || !gp_gather_shape(indices_dims, coords_rank, indices_shape) ||
+    if (!gp_gather_shape(input_dims, rank, input_shape) ||
+        !gp_gather_shape(indices_dims, coords_rank, indices_shape) ||
         !gp_gather_shape(output_dims, output_rank, output_shape))
     {
         return ARM_CMSIS_NN_ARG_ERROR;
@@ -199,14 +201,14 @@ __STATIC_FORCEINLINE arm_cmsis_nn_status gp_gather_prepare(const void *input_dat
 }
 
 __STATIC_FORCEINLINE arm_cmsis_nn_status gp_gather_nd_prepare(const void *params_data,
-                                                              const cmsis_nn_dims *params_dims,
-                                                              const int32_t *indices_data,
-                                                              const cmsis_nn_dims *indices_dims,
-                                                              const cmsis_nn_gather_nd_params *params,
-                                                              void *output_data,
-                                                              const cmsis_nn_dims *output_dims,
-                                                              size_t element_size,
-                                                              gp_gather_nd_plan *plan)
+                                                                  const cmsis_nn_dims *params_dims,
+                                                                  const int32_t *indices_data,
+                                                                  const cmsis_nn_dims *indices_dims,
+                                                                  const cmsis_nn_gather_nd_params *params,
+                                                                  void *output_data,
+                                                                  const cmsis_nn_dims *output_dims,
+                                                                  size_t element_size,
+                                                                  gp_gather_nd_plan *plan)
 {
     if (params_dims == NULL || indices_dims == NULL || params == NULL || output_dims == NULL)
     {
@@ -223,7 +225,8 @@ __STATIC_FORCEINLINE arm_cmsis_nn_status gp_gather_nd_prepare(const void *params
     int32_t input_shape[4];
     int32_t indices_shape[4];
     int32_t output_shape[4] = {0};
-    if (!gp_gather_shape(params_dims, rank, input_shape) || !gp_gather_shape(indices_dims, indices_rank, indices_shape))
+    if (!gp_gather_shape(params_dims, rank, input_shape) ||
+        !gp_gather_shape(indices_dims, indices_rank, indices_shape))
     {
         return ARM_CMSIS_NN_ARG_ERROR;
     }
@@ -302,9 +305,9 @@ __STATIC_FORCEINLINE arm_cmsis_nn_status gp_gather_nd_prepare(const void *params
     return ARM_CMSIS_NN_SUCCESS;
 }
 
-    #define GP_GATHER_COPY_DEFINE(SUFFIX, TYPE)                                                                        \
-        __STATIC_FORCEINLINE void gp_gather_copy_##SUFFIX(                                                             \
-            const TYPE *input, const int32_t *indices, TYPE *output, const gp_gather_plan *plan)                       \
+    #define GP_GATHER_COPY_DEFINE(SUFFIX, TYPE)                                                                    \
+        __STATIC_FORCEINLINE void gp_gather_copy_##SUFFIX(                                                         \
+            const TYPE *input, const int32_t *indices, TYPE *output, const gp_gather_plan *plan)                   \
         {                                                                                                              \
             for (size_t batch = 0; batch < plan->batches; ++batch)                                                     \
             {                                                                                                          \
@@ -320,8 +323,8 @@ __STATIC_FORCEINLINE arm_cmsis_nn_status gp_gather_nd_prepare(const void *params
                 }                                                                                                      \
             }                                                                                                          \
         }                                                                                                              \
-        __STATIC_FORCEINLINE void gp_gather_nd_copy_##SUFFIX(                                                          \
-            const TYPE *input, const int32_t *indices, TYPE *output, const gp_gather_nd_plan *plan)                    \
+        __STATIC_FORCEINLINE void gp_gather_nd_copy_##SUFFIX(                                                      \
+            const TYPE *input, const int32_t *indices, TYPE *output, const gp_gather_nd_plan *plan)                \
         {                                                                                                              \
             for (size_t batch = 0; batch < plan->batches; ++batch)                                                     \
             {                                                                                                          \
@@ -345,14 +348,22 @@ GP_GATHER_COPY_DEFINE(f32, float32_t)
 GP_GATHER_COPY_DEFINE(f16, float16_t)
     #endif
 
-    #if ARM_NN_ENABLE_F32
+
+#if ARM_NN_ENABLE_F32
+
+/**
+ * @ingroup Public
+ * @addtogroup Gather
+ * @{
+ */
+
 static arm_cmsis_nn_status gp_gather_f32(const float32_t *input_data,
-                                         const cmsis_nn_dims *input_dims,
-                                         const int32_t *indices_data,
-                                         const cmsis_nn_dims *indices_dims,
-                                         const cmsis_nn_gather_params *params,
-                                         float32_t *output_data,
-                                         const cmsis_nn_dims *output_dims)
+                                   const cmsis_nn_dims *input_dims,
+                                   const int32_t *indices_data,
+                                   const cmsis_nn_dims *indices_dims,
+                                   const cmsis_nn_gather_params *params,
+                                   float32_t *output_data,
+                                   const cmsis_nn_dims *output_dims)
 {
     gp_gather_plan plan;
     const arm_cmsis_nn_status status = gp_gather_prepare(
@@ -365,24 +376,35 @@ static arm_cmsis_nn_status gp_gather_f32(const float32_t *input_data,
     return ARM_CMSIS_NN_SUCCESS;
 }
 
+/** @} */
+#endif /* ARM_NN_ENABLE_F32 */
+
+#if ARM_NN_ENABLE_F32
+
+/**
+ * @ingroup Public
+ * @addtogroup Gather
+ * @{
+ */
+
 static arm_cmsis_nn_status gp_gather_nd_f32(const float32_t *params_data,
-                                            const cmsis_nn_dims *params_dims,
-                                            const int32_t *indices_data,
-                                            const cmsis_nn_dims *indices_dims,
-                                            const cmsis_nn_gather_nd_params *params,
-                                            float32_t *output_data,
-                                            const cmsis_nn_dims *output_dims)
+                                      const cmsis_nn_dims *params_dims,
+                                      const int32_t *indices_data,
+                                      const cmsis_nn_dims *indices_dims,
+                                      const cmsis_nn_gather_nd_params *params,
+                                      float32_t *output_data,
+                                      const cmsis_nn_dims *output_dims)
 {
     gp_gather_nd_plan plan;
     const arm_cmsis_nn_status status = gp_gather_nd_prepare(params_data,
-                                                            params_dims,
-                                                            indices_data,
-                                                            indices_dims,
-                                                            params,
-                                                            output_data,
-                                                            output_dims,
-                                                            sizeof(float32_t),
-                                                            &plan);
+                                                                params_dims,
+                                                                indices_data,
+                                                                indices_dims,
+                                                                params,
+                                                                output_data,
+                                                                output_dims,
+                                                                sizeof(float32_t),
+                                                                &plan);
     if (status != ARM_CMSIS_NN_SUCCESS || plan.output_count == 0)
     {
         return status;
@@ -391,15 +413,24 @@ static arm_cmsis_nn_status gp_gather_nd_f32(const float32_t *params_data,
     return ARM_CMSIS_NN_SUCCESS;
 }
 
-    #endif
-    #if ARM_NN_ENABLE_F16
+/** @} */
+#endif /* ARM_NN_ENABLE_F32 */
+
+#if ARM_NN_ENABLE_F16
+
+/**
+ * @ingroup Public
+ * @addtogroup Gather
+ * @{
+ */
+
 static arm_cmsis_nn_status gp_gather_f16(const float16_t *input_data,
-                                         const cmsis_nn_dims *input_dims,
-                                         const int32_t *indices_data,
-                                         const cmsis_nn_dims *indices_dims,
-                                         const cmsis_nn_gather_params *params,
-                                         float16_t *output_data,
-                                         const cmsis_nn_dims *output_dims)
+                                   const cmsis_nn_dims *input_dims,
+                                   const int32_t *indices_data,
+                                   const cmsis_nn_dims *indices_dims,
+                                   const cmsis_nn_gather_params *params,
+                                   float16_t *output_data,
+                                   const cmsis_nn_dims *output_dims)
 {
     gp_gather_plan plan;
     const arm_cmsis_nn_status status = gp_gather_prepare(
@@ -412,24 +443,35 @@ static arm_cmsis_nn_status gp_gather_f16(const float16_t *input_data,
     return ARM_CMSIS_NN_SUCCESS;
 }
 
+/** @} */
+#endif /* ARM_NN_ENABLE_F16 */
+
+#if ARM_NN_ENABLE_F16
+
+/**
+ * @ingroup Public
+ * @addtogroup Gather
+ * @{
+ */
+
 static arm_cmsis_nn_status gp_gather_nd_f16(const float16_t *params_data,
-                                            const cmsis_nn_dims *params_dims,
-                                            const int32_t *indices_data,
-                                            const cmsis_nn_dims *indices_dims,
-                                            const cmsis_nn_gather_nd_params *params,
-                                            float16_t *output_data,
-                                            const cmsis_nn_dims *output_dims)
+                                      const cmsis_nn_dims *params_dims,
+                                      const int32_t *indices_data,
+                                      const cmsis_nn_dims *indices_dims,
+                                      const cmsis_nn_gather_nd_params *params,
+                                      float16_t *output_data,
+                                      const cmsis_nn_dims *output_dims)
 {
     gp_gather_nd_plan plan;
     const arm_cmsis_nn_status status = gp_gather_nd_prepare(params_data,
-                                                            params_dims,
-                                                            indices_data,
-                                                            indices_dims,
-                                                            params,
-                                                            output_data,
-                                                            output_dims,
-                                                            sizeof(float16_t),
-                                                            &plan);
+                                                                params_dims,
+                                                                indices_data,
+                                                                indices_dims,
+                                                                params,
+                                                                output_data,
+                                                                output_dims,
+                                                                sizeof(float16_t),
+                                                                &plan);
     if (status != ARM_CMSIS_NN_SUCCESS || plan.output_count == 0)
     {
         return status;
@@ -438,6 +480,7 @@ static arm_cmsis_nn_status gp_gather_nd_f16(const float16_t *params_data,
     return ARM_CMSIS_NN_SUCCESS;
 }
 
-    #endif
+/** @} */
+#endif /* ARM_NN_ENABLE_F16 */
 
 #endif /* ARM_NN_FLOAT_API_ENABLED */

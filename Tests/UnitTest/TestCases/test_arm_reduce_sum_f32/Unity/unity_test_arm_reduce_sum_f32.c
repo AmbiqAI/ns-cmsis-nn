@@ -62,5 +62,3 @@ void test_rsum_f32_differential_shapes(void) { rd_shapes(); }
 void test_rsum_f32_differential_shapes_flush(void) { rd_shapes_flush(); }
 
 void test_rsum_f32_differential_refusals(void) { rd_refusals(); }
-
-void test_rsum_f32_differential_fits(void) { rd_fits(); }
