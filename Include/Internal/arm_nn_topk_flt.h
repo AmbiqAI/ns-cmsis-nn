@@ -46,14 +46,15 @@ static inline bool arm_nn_topk_count(const int32_t dims[4], size_t width, size_t
     return true;
 }
 
-static inline uint32_t arm_nn_topk_load(const uint8_t *input)
+/* An element's encoding is read and written as its bits, through memcpy, so no float operation touches it. */
+static inline uint32_t arm_nn_topk_load(const float32_t *input)
 {
     uint32_t bits;
     memcpy(&bits, input, sizeof(bits));
     return bits;
 }
 
-static inline void arm_nn_topk_store(uint8_t *output, uint32_t bits) { memcpy(output, &bits, sizeof(bits)); }
+static inline void arm_nn_topk_store(float32_t *output, uint32_t bits) { memcpy(output, &bits, sizeof(bits)); }
 
 /* One unsigned rank carries the whole order: arm_nn_arg_key for a number, so both zeros
  * share a rank, and 0 for a NaN, the key a maximum's NaN loses with. The smallest number's
@@ -66,42 +67,41 @@ static inline uint32_t arm_nn_topk_rank(uint32_t bits) { return arm_nn_arg_key(b
  * fewer than k are kept, the worst's once k are. Each kept element of a lower rank moves
  * down one slot, and the first of an equal or greater rank stops the candidate, so equal
  * ranks keep ascending index order. */
-static inline void arm_nn_topk_insert(uint8_t *row_values,
+static inline void arm_nn_topk_insert(float32_t *row_values,
                                       int32_t *row_indices,
                                       size_t position,
                                       uint32_t bits,
                                       uint32_t rank,
                                       size_t index)
 {
-    const size_t width = sizeof(uint32_t);
     while (position > 0)
     {
-        const uint32_t above = arm_nn_topk_load(row_values + (position - 1) * width);
+        const uint32_t above = arm_nn_topk_load(row_values + (position - 1));
         if (arm_nn_topk_rank(above) >= rank)
         {
             break;
         }
-        arm_nn_topk_store(row_values + position * width, above);
+        arm_nn_topk_store(row_values + position, above);
         row_indices[position] = row_indices[position - 1];
         --position;
     }
-    arm_nn_topk_store(row_values + position * width, bits);
+    arm_nn_topk_store(row_values + position, bits);
     row_indices[position] = (int32_t)index;
 }
 
 /* The rank of the worst of the k kept elements, the bar a later candidate must clear. */
-static inline uint32_t arm_nn_topk_worst(const uint8_t *row_values, size_t kept_max)
+static inline uint32_t arm_nn_topk_worst(const float32_t *row_values, size_t kept_max)
 {
-    return arm_nn_topk_rank(arm_nn_topk_load(row_values + (kept_max - 1) * sizeof(uint32_t)));
+    return arm_nn_topk_rank(arm_nn_topk_load(row_values + (kept_max - 1)));
 }
 
 /* One element of the steady phase of a line, k already kept: it enters only on a
  * rank strictly above the worst, and the new worst is returned. */
-static inline uint32_t arm_nn_topk_admit_32(const uint8_t *element,
+static inline uint32_t arm_nn_topk_admit_32(const float32_t *element,
                                             uint32_t rank,
                                             uint32_t worst,
                                             size_t index,
-                                            uint8_t *row_values,
+                                            float32_t *row_values,
                                             int32_t *row_indices,
                                             size_t kept_max)
 {
@@ -152,24 +152,21 @@ static inline uint32x4_t arm_nn_topk_rank_x4(uint32x4_t bits)
  * element-wise test would keep, and the outputs are those of that test. The comparison is
  * on the integer keys, not on floats, so a fast-math build cannot fold the NaN rule away. */
 static inline void
-arm_nn_topk_line_32(const uint8_t *row, size_t line, size_t kept_max, uint8_t *row_values, int32_t *row_indices)
+arm_nn_topk_line_32(const float32_t *row, size_t line, size_t kept_max, float32_t *row_values, int32_t *row_indices)
 {
-    const size_t width = sizeof(uint32_t);
     for (size_t i = 0; i < kept_max; ++i)
     {
-        const uint32_t bits = arm_nn_topk_load(row + i * width);
+        const uint32_t bits = arm_nn_topk_load(row + i);
         arm_nn_topk_insert(row_values, row_indices, i, bits, arm_nn_topk_rank(bits), i);
     }
     uint32_t worst = arm_nn_topk_worst(row_values, kept_max);
     size_t i = kept_max;
     #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
-    /* `row` is the float32_t pointer the entry took plus whole elements; the cast through
-     * void * says so to -Wcast-align. A lane past the line is neither read nor admitted. */
-    const float32_t *elements = (const float32_t *)(const void *)row;
+    /* A lane past the line is neither read nor admitted. */
     for (; i < line; i += 4)
     {
         const mve_pred16_t tail = vctp32q((uint32_t)(line - i));
-        const uint32x4_t ranks = arm_nn_topk_rank_x4(vreinterpretq_u32_f32(vldrwq_z_f32(elements + i, tail)));
+        const uint32x4_t ranks = arm_nn_topk_rank_x4(vreinterpretq_u32_f32(vldrwq_z_f32(row + i, tail)));
         if (!vcmphiq_m_n_u32(ranks, worst, tail))
         {
             continue;
@@ -179,32 +176,30 @@ arm_nn_topk_line_32(const uint8_t *row, size_t line, size_t kept_max, uint8_t *r
         const size_t lanes = line - i < 4 ? line - i : 4;
         for (size_t j = 0; j < lanes; ++j)
         {
-            worst = arm_nn_topk_admit_32(
-                row + (i + j) * width, lane_ranks[j], worst, i + j, row_values, row_indices, kept_max);
+            worst = arm_nn_topk_admit_32(row + (i + j), lane_ranks[j], worst, i + j, row_values, row_indices, kept_max);
         }
     }
     #else
     for (; i + 4 <= line; i += 4)
     {
-        const uint8_t *block = row + i * width;
+        const float32_t *block = row + i;
         const uint32_t rank0 = arm_nn_topk_rank_32(arm_nn_topk_load(block));
-        const uint32_t rank1 = arm_nn_topk_rank_32(arm_nn_topk_load(block + width));
-        const uint32_t rank2 = arm_nn_topk_rank_32(arm_nn_topk_load(block + 2 * width));
-        const uint32_t rank3 = arm_nn_topk_rank_32(arm_nn_topk_load(block + 3 * width));
+        const uint32_t rank1 = arm_nn_topk_rank_32(arm_nn_topk_load(block + 1));
+        const uint32_t rank2 = arm_nn_topk_rank_32(arm_nn_topk_load(block + 2));
+        const uint32_t rank3 = arm_nn_topk_rank_32(arm_nn_topk_load(block + 3));
         if ((rank0 > worst) | (rank1 > worst) | (rank2 > worst) | (rank3 > worst))
         {
             const uint32_t ranks[4] = {rank0, rank1, rank2, rank3};
             for (size_t j = 0; j < 4; ++j)
             {
-                worst = arm_nn_topk_admit_32(
-                    row + (i + j) * width, ranks[j], worst, i + j, row_values, row_indices, kept_max);
+                worst = arm_nn_topk_admit_32(row + (i + j), ranks[j], worst, i + j, row_values, row_indices, kept_max);
             }
         }
     }
     for (; i < line; ++i)
     {
-        const uint32_t rank = arm_nn_topk_rank(arm_nn_topk_load(row + i * width));
-        worst = arm_nn_topk_admit_32(row + i * width, rank, worst, i, row_values, row_indices, kept_max);
+        const uint32_t rank = arm_nn_topk_rank(arm_nn_topk_load(row + i));
+        worst = arm_nn_topk_admit_32(row + i, rank, worst, i, row_values, row_indices, kept_max);
     }
     #endif
 }
@@ -214,13 +209,13 @@ arm_nn_topk_line_32(const uint8_t *row, size_t line, size_t kept_max, uint8_t *r
  * scratch is needed. A candidate displaces a kept element only on a strictly greater rank,
  * so equal ranks, and NaNs among themselves, keep ascending index order; arm_nn_topk_line_32
  * keeps that order with a test of four candidates at once. */
-static inline arm_cmsis_nn_status arm_nn_topk(const void *input_data,
+static inline arm_cmsis_nn_status arm_nn_topk(const float32_t *input_data,
                                               const cmsis_nn_dims *input_dims,
                                               int32_t k,
-                                              void *output_values,
+                                              float32_t *output_values,
                                               int32_t *output_indices)
 {
-    const size_t width = sizeof(uint32_t);
+    const size_t width = sizeof(float32_t);
     if (!input_dims)
     {
         return ARM_CMSIS_NN_ARG_ERROR;
@@ -258,12 +253,10 @@ static inline arm_cmsis_nn_status arm_nn_topk(const void *input_data,
     const size_t rows = (size_t)dims[0] * (size_t)dims[1] * (size_t)dims[2];
     const size_t line = (size_t)dims[3];
     const size_t kept_max = (size_t)k;
-    const uint8_t *input = (const uint8_t *)input_data;
-    uint8_t *values = (uint8_t *)output_values;
     for (size_t r = 0; r < rows; ++r)
     {
         arm_nn_topk_line_32(
-            input + r * line * width, line, kept_max, values + r * kept_max * width, output_indices + r * kept_max);
+            input_data + r * line, line, kept_max, output_values + r * kept_max, output_indices + r * kept_max);
     }
     return ARM_CMSIS_NN_SUCCESS;
 }
