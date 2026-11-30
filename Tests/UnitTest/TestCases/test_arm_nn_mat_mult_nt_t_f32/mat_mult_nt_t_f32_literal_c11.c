@@ -7,6 +7,6 @@
  * See LICENSE (root) or LICENSES/LicenseRef-Ambiq-Apollo-SDK.txt for the full text.
  */
 
-/* The literal-extent functions under -std=c11 -O2, the parity recipe's list for a module (CMakeLists.txt). */
+/* The literal-extent functions under -std=c11 -O2, a generated module's options (CMakeLists.txt). */
 #define MML_LIST c11
 #include "mat_mult_nt_t_f32_literal_body.h"

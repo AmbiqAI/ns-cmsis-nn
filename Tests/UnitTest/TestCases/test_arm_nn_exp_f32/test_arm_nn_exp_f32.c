@@ -20,8 +20,8 @@
 /*
  * The bound of the contract (Include/arm_nnfunctions_flt.h, arm_nn_exp_f32):
  * |y - e| <= EXP_F32_ATOL + EXP_F32_RTOL * e against the float64 exponential e.
- * The values are helia-ml's EXP_F32 (python/helia_ml/tolerance.py), measured there
- * over every float32 argument of the body this kernel ports bit for bit.
+ * The values are the reference exponential's tolerance, measured over every float32
+ * argument of the body this kernel ports bit for bit.
  */
 #define EXP_F32_ATOL 0x1.0p-149
 #define EXP_F32_RTOL 2.5e-7

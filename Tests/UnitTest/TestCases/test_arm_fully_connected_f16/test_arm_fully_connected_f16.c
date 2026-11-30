@@ -676,9 +676,9 @@ void fully_connected_inf_times_zero_f16(void) { fc16_nan_kind_both_bounds(FC16_N
 
 void fully_connected_inf_minus_inf_f16(void) { fc16_nan_kind_both_bounds(FC16_NAN_INF_MINUS_INF); }
 
-// One row, one class, on every backend: helia-ml's ADR 0074 ("Exactness is two layers") holds class decisions exact
-// across backends. The float16 twin of the row of finding 1 of the K3 rubric (one NaN rule in the float matmul
-// products): x = [+inf, 1] against class rows [0, 1] [1, 0] [-1, 0] [-1, 1], no bias, bounds +-65504. Class 0 is
+// One row, one class, on every backend: class decisions are exact across backends. The float16 twin of the f32
+// suite's NaN-row case (one NaN rule in the float matmul products): x = [+inf, 1] against class rows [0, 1] [1, 0]
+// [-1, 0] [-1, 1], no bias, bounds +-65504. Class 0 is
 // 0 * inf = NaN, class 1 +inf, classes 2 and 3 -inf. Before the rule the Helium four-row block wrote -65504 for
 // class 0 and answered class 1, the scalar row loop (arm_nn_clamp_f16h) wrote +65504 and answered class 0, and the
 // three-class form took the row loop on both legs and answered class 0. With the NaN passed through,

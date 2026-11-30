@@ -31,8 +31,8 @@
 /*
  * exp(x) in float32 for arm_nn_exp_f32 and the RBF kernel.
  *
- * The value is heliaML's heliaml_reference_exp_f32 (helia-ml 4633a47c,
- * Include/heliaml/internal/heliaml_kernels.h), bit for bit on every non-NaN input:
+ * The value is that of the reference exponential this body was ported from, bit for
+ * bit on every non-NaN input:
  *
  *   x NaN             x with the quiet bit set, sign and payload kept
  *   x < -103.97f      +0 (-inf included)
@@ -47,11 +47,11 @@
  *
  * Every classification is on the integer bit pattern, so -ffinite-math-only cannot
  * fold it and FPSCR.DN cannot change a NaN's payload. -0 takes the -0.5 that the
- * sign bit selects where heliaML's `x < 0.0f` takes +0.5; n is 0 either way.
+ * sign bit selects where the reference's `x < 0.0f` takes +0.5; n is 0 either way.
  *
  * The scaling by 2^n holds its bits by construction, whatever the compiler, the
  * optimisation level or the contraction setting: n is in [-150, 128], so 2^n is not
- * always a float32. heliaML writes it as (p * 2^(n/2)) * 2^(n - n/2), whose first
+ * always a float32. The reference writes it as (p * 2^(n/2)) * 2^(n - n/2), whose first
  * product is exact; AppleClang at -O3 -ffast-math reassociates that to
  * p * (2^(n/2) * 2^(n - n/2)), which overflows at n = 128 and underflows at n = -150
  * (90 581 inputs differ). Here the first, exact step is an integer add of n/2 to p's
@@ -151,8 +151,8 @@ __STATIC_FORCEINLINE float32_t arm_nn_exp_scalar_f32(float32_t x)
  * A lane the guards replace (an infinity, x < -103.97f) computes saturated or wrapped
  * integers on the way and is discarded. The result is bit-identical to the scalar body
  * whenever that result is not subnormal. Helium flushes a subnormal result to +0
- * whatever FPSCR.FZ holds (measured on the Apollo510B for helia-ml's
- * heliaml_kernel_rbf_block4_f32, which runs these operations), so the lanes whose
+ * whatever FPSCR.FZ holds (measured on the Apollo510B for a four-row RBF block
+ * kernel that runs these operations), so the lanes whose
  * scalar result is below 2^-126, x in [-103.97f, -87.3366f), return +0 here.
  */
 __STATIC_FORCEINLINE float32x4_t arm_nn_exp_mve_f32(float32x4_t x)

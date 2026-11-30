@@ -33,5 +33,5 @@ else()
     set(_mm_literal_options ${_mm_library_options})
 endif()
 set_source_files_properties(mat_mult_nt_t_f32_literal_library.c PROPERTIES COMPILE_OPTIONS "${_mm_literal_options}")
-# A generated module's list in the parity recipe: ISO C11 at -O2, no fast-math, so GCC does not contract.
+# A generated module's compile options: ISO C11 at -O2, no fast-math, so GCC does not contract.
 set_source_files_properties(mat_mult_nt_t_f32_literal_c11.c PROPERTIES COMPILE_OPTIONS "-std=c11;-O2")

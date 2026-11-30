@@ -615,8 +615,8 @@ static void tm_capability(void)
     TEST_ASSERT_EQUAL_INT(1, ARM_NN_HAS_TREE_WALK_F32);
 }
 
-/* N2: every row of every table, at every class count, each table's leaf rows of one kind, the kind moving on with
- * each table and class count so every (C, kind) pair is met at every T. */
+/* The test vectors: every row of every table, at every class count, each table's leaf rows of one kind, the kind
+ * moving on with each table and class count so every (C, kind) pair is met at every T. */
 static void tm_sweep(void)
 {
     unsigned long before[TM_OUTCOMES];
@@ -676,8 +676,9 @@ static void tm_rows_against(const char *what, const cmsis_nn_tree_table_f32 *tab
     }
 }
 
-/* N4: each refusal, each from a good table with one thing changed; the reference states the expected status and
- * the case checks the guard words and the untouched class_index. The argument refusals also leave scores untouched. */
+/* Refusals and safety: each refusal, each from a good table with one thing changed; the reference states the
+ * expected status and the case checks the guard words and the untouched class_index. The argument refusals also leave
+ * scores untouched. */
 static void tm_refusals(void)
 {
     static const int32_t odd_counts[] = {INT32_MIN, -1, 0, 1};
@@ -933,8 +934,9 @@ static void tm_class_rules(void)
     }
 }
 
-/* N4, the limits, generated here: 32767 splits in one chain reaching 32768 leaves over 32767 features; 65535 trees
- * over three shared stumps; the class_count bound at the most leaves on both sides, and exactly at a small one. */
+/* Refusals and safety at the limits, generated here: 32767 splits in one chain reaching 32768 leaves over 32767
+ * features; 65535 trees over three shared stumps; the class_count bound at the most leaves on both sides, and exactly
+ * at a small one. */
 static void tm_limits(void)
 {
     static cmsis_nn_tree_node_f32 nodes[TM_MOST_NODES] TM_LARGE_SECTION;
@@ -1066,9 +1068,9 @@ static void tm_limits(void)
     }
 }
 
-/* N3: the golden set. Each fit's class against scikit-learn's predict, and against the generator's float32 mirror
- * of the entry, with the scores held to the reference as in the sweep. The rows where the class differs from predict
- * must be exactly those the generator traced (tg_differing), each to a tie of the top two classes. */
+/* Golden class agreement: the golden set. Each fit's class against scikit-learn's predict, and against the generator's
+ * float32 mirror of the entry, with the scores held to the reference as in the sweep. The rows where the class differs
+ * from predict must be exactly those the generator traced (tg_differing), each to a tie of the top two classes. */
 static void tm_golden(void)
 {
     static cmsis_nn_tree_node_f32 nodes[TG_MOST_NODES];

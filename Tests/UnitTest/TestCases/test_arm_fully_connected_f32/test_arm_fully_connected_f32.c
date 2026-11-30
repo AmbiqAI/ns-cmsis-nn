@@ -531,12 +531,12 @@ void fully_connected_inf_times_zero_f32(void) { fc_nan_kind_both_bounds(FC_NAN_I
 
 void fully_connected_inf_minus_inf_f32(void) { fc_nan_kind_both_bounds(FC_NAN_INF_MINUS_INF); }
 
-// One row, one class, on every backend: helia-ml's ADR 0074 ("Exactness is two layers") holds class decisions exact
-// across backends. The row of finding 1 of the K3 rubric (one NaN rule in the float matmul products): x = [+inf, 1]
+// One row, one class, on every backend: class decisions are exact across backends. The row of the one NaN rule in
+// the float matmul products: x = [+inf, 1]
 // against class rows [0, 1] [1, 0] [-1, 0] [-1, 1], no bias. Class 0 is 0 * inf = NaN, class 1 +inf, classes 2 and 3
 // -inf. Before the rule the Helium single block wrote -FLT_MAX for class 0 and answered class 1, the scalar row loop
 // wrote +FLT_MAX and answered class 0. With the NaN passed through, arm_argmax_f32 skips it and every leg answers
-// class 1. The three-class form (finding 2) took the scalar remainder on both legs and answered the NaN's class 0.
+// class 1. The three-class form took the scalar remainder on both legs and answered the NaN's class 0.
 void fully_connected_nan_row_one_class_f32(void)
 {
     volatile uint32_t inf_bits = 0x7F800000u;

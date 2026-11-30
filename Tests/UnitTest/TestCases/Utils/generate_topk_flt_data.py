@@ -63,7 +63,7 @@ def reference(width, bits, dims, k):
 
 
 # ai_edge_litert 2.2.0, TOPK_V2 over a [8, 8] float32 tensor with a constant k, one
-# model per k (built with heliaAOT's tests/unit/utils/litert_model_builder.py). Rows:
+# model per k. Rows:
 # all equal; a three-way tie at the top; a tie straddling the k-th place; both zeros;
 # a NaN first; a NaN in the middle; six NaNs and two numbers; -inf everywhere but one 0.
 NINF32 = 0xFF800000

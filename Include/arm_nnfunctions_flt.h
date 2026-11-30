@@ -1755,10 +1755,10 @@ arm_cmsis_nn_status arm_nn_sqrt_f32(const float32_t *input, float32_t *output, i
 /**
  * @brief Elementwise exponential, `exp(x)`: the LiteRT `EXP` builtin on a float32 tensor.
  *
- * The scalar body, `arm_nn_exp_scalar_f32` in `Internal/arm_nn_exp_flt.h`, is heliaML's
- * `heliaml_reference_exp_f32` (helia-ml 4633a47c): a Cody-Waite reduction
+ * The scalar body, `arm_nn_exp_scalar_f32` in `Internal/arm_nn_exp_flt.h`, is a port of a
+ * reference float32 exponential: a Cody-Waite reduction
  * `x = n ln2 + r` and a degree-6 minimax polynomial in `r` evaluated in `fmaf`, scaled by
- * `2^n` through the exponent bits. Its result is bit-identical to heliaML's on all
+ * `2^n` through the exponent bits. Its result is bit-identical to the reference's on all
  * 4 278 190 082 non-NaN float32 inputs, measured exhaustively, and does not depend on
  * the optimisation level, on contraction or on the compiler (GCC or LLVM fast-math):
  * every classification is on the bit pattern and the scaling leaves no float operation
@@ -1770,7 +1770,7 @@ arm_cmsis_nn_status arm_nn_sqrt_f32(const float32_t *input, float32_t *output, i
  * subnormal; every other build runs the scalar body.
  *
  * Accuracy: `|y - exp(x)| <= 2^-149 + 2.5e-7 * exp(x)` against a float64 exponential,
- * which is helia-ml's `EXP_F32` (python/helia_ml/tolerance.py). heliaML measured it over
+ * the reference's tolerance for its exponential, measured over
  * every float32 argument this body computes, `[-103.97, 88.7228317]`: at most 1.09 ulp
  * from the float64 exponential for a normal result, 0.93 of a subnormal step below the
  * normal range. The identity above is what carries that measurement here.
@@ -2972,12 +2972,12 @@ arm_cmsis_nn_status arm_topk_v2_f32(const float32_t *input_data,
  * No scratch, no state, no Helium path: the walk is compares and dependent loads, one scalar loop on
  * every backend.
  *
- * This is a port of heliaML's heliaml_tree_traverse_f32 with its strict argument removed, so the one
+ * This is a port of a reference tree traversal with its strict argument removed, so the one
  * rule is the <= above and a writer normalises a strict library's thresholds. Two more departures, each
  * neutral to the leaves of a well-formed table: the NaN test is on the bits rather than isnan, and the
- * step budget returns ARM_CMSIS_NN_FAILURE where the port returns its argument error.
+ * step budget returns ARM_CMSIS_NN_FAILURE where the reference returns its argument error.
  *
- * cmsis_nn_tree_node_f32 is an ABI from this version on: heliaAOT's HELIAML_TREE_WALK packs into this
+ * cmsis_nn_tree_node_f32 is an ABI from this version on: a table writer packs into this
  * record, 12 bytes with threshold at 0, feature at 4, left at 6, right at 8 and two bytes of padding, which a writer
  * stores as zero and the walk never reads.
  *
