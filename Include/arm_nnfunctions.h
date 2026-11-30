@@ -100,14 +100,6 @@
  *  extents. */
 #define ARM_NN_HAS_ARG_EXTREMA_INLINE_BODY_F32 1
 
-/** The body arm_nn_mat_mult_nt_t_f32 returns is arm_nn_mat_mult_nt_t_f32_inline, a static inline function of
- *  Internal/arm_nn_mat_mult_nt_t_flt.h that takes every extent by value, so generated code may call it with literal
- *  rows, columns and depth. */
-#define ARM_NN_HAS_MAT_MULT_NT_T_INLINE_BODY_F32 1
-
-/** The float32 and float16 matmul products (nt_t, nt_n_packed) pass a NaN accumulator through on every leg. */
-#define ARM_NN_HAS_MAT_MULT_FLT_NAN_PROPAGATION 1
-
 /** The float32 NHWC convolution and direct OHWI entries accept grouped standard filters. */
 #define ARM_NN_HAS_GROUPED_CONV_F32 1
 

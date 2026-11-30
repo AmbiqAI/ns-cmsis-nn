@@ -91,7 +91,6 @@
         <file category="header" name="Include/Internal/arm_nn_div_flt.h"/>
         <file category="header" name="Include/Internal/arm_nn_exp_flt.h"/>
         <file category="header" name="Include/Internal/arm_nn_logical_common.h"/>
-        <file category="header" name="Include/Internal/arm_nn_mat_mult_nt_t_flt.h"/>
         <file category="header" name="Include/Internal/arm_nn_reduce_bool.h"/>
         <file category="header" name="Include/Internal/arm_nn_reduce_extrema_flt.h"/>
         <file category="header" name="Include/Internal/arm_nn_resize_bilinear.h"/>
@@ -560,11 +559,11 @@
         <file category="header" name="Include/Internal/arm_nn_compiler.h"/>
         <file category="header" name="Include/Internal/arm_nn_config.h"/>
         <file category="header" name="Include/Internal/arm_nn_vcvt_f16.h"/>
-        <!-- The inline bodies the capability macros of arm_nnfunctions.h advertise, and the headers they include. -->
+        <!-- The inline bodies the capability macros of arm_nnfunctions.h advertise, the headers they include, and
+             arm_nn_activation_flt.h, which the documentation of arm_nnfunctions_flt.h cites. -->
         <file category="header" name="Include/Internal/arm_nn_activation_flt.h"/>
         <file category="header" name="Include/Internal/arm_nn_arg_extrema_flt.h"/>
         <file category="header" name="Include/Internal/arm_nn_exp_flt.h"/>
-        <file category="header" name="Include/Internal/arm_nn_mat_mult_nt_t_flt.h"/>
         <file category="header" name="Include/Internal/arm_nn_rbf_kernel_flt.h"/>
         <file category="header" name="Include/Internal/arm_nn_tree_walk_flt.h"/>
 
