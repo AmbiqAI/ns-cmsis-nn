@@ -50,26 +50,11 @@ __STATIC_FORCEINLINE int32_t arm_nn_gather_shape(const cmsis_nn_dims *dims, int3
     return 1;
 }
 
-/* The element count of a shape whose extents are non-negative, or 0 where its byte count would
- * pass INT32_MAX; `rank` is at most 4, the length of every shape here. Small extents take no
- * division: where every extent is below 2^7 (the OR of the extents is below 128) and an element
- * is at most four bytes, the count is at most 127^4 = 260,144,641, below 2^28 and so below
- * INT32_MAX / 4, which the bound below accepts; the product is then the count, zero where an
- * extent is zero. Otherwise the bound divides per extent. */
+/* Whether a shape of non-negative extents fits: 1, with its element count in *count (0 where an
+ * extent is zero), or 0 where its byte count at `element_size` bytes an element would pass
+ * INT32_MAX, *count then holding no count. */
 __STATIC_FORCEINLINE int32_t arm_nn_gather_count(const int32_t *shape, int32_t rank, size_t element_size, size_t *count)
 {
-    int32_t any = 0;
-    size_t product = 1;
-    for (int32_t d = 0; d < rank; ++d)
-    {
-        any |= shape[d];
-        product *= (size_t)shape[d];
-    }
-    if (element_size <= sizeof(int32_t) && (uint32_t)any < (UINT32_C(1) << 7))
-    {
-        *count = product;
-        return 1;
-    }
     *count = 1;
     for (int32_t d = 0; d < rank; ++d)
     {

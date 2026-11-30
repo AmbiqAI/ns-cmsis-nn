@@ -88,15 +88,8 @@ static inline int32_t arm_nn_arg_line_16(const uint8_t *line, size_t stride, siz
  * the output holds one index per (outer, inner) line, and outer * inner is that count. Nothing
  * here divides.
  *
- * Small extents take a 32-bit bound. Where every extent is below 2^7 (the OR of the four,
- * which are non-negative here, is below 128), the element count is at most 127^4 =
- * 260,144,641, below 2^28, so at a width of at most four bytes the input's byte count is below
- * 2^30, the output's (at most 127^3 indices of four bytes) below 2^23, and each pair below
- * 2^14: the 64-bit chain below refuses none of these shapes. Its counts, products of at most
- * three extents, are below 2^21 and are formed exactly in 32 bits.
- *
- * Otherwise the 64-bit chain decides. A zero extent gives an empty array whatever the other
- * extents are; otherwise the input's byte count and the output's (four bytes an index) are
+ * A 64-bit chain decides. A zero extent gives an empty array whatever the other extents are;
+ * otherwise the input's byte count and the output's (four bytes an index) are
  * bounded by INT32_MAX. Two int32 extents multiply below 2^62 in 64 bits, but three or four
  * can wrap it (2^30 x 2^30 x 16 reads as 0). So the extents are first taken in two pairs:
  * where neither pair is zero, every extent is at least 1 and the element count is at least
@@ -129,12 +122,6 @@ static inline arm_cmsis_nn_status arm_nn_arg_extrema_lines(const cmsis_nn_dims *
     {
         return ARM_CMSIS_NN_ARG_ERROR;
     }
-    if (width <= sizeof(uint32_t) && (uint32_t)(n | h | w | c) < (UINT32_C(1) << 7))
-    {
-        *outer = (uint32_t)(axis > 0 ? n : 1) * (uint32_t)(axis > 1 ? h : 1) * (uint32_t)(axis > 2 ? w : 1);
-        *inner = (uint32_t)(axis < 1 ? h : 1) * (uint32_t)(axis < 2 ? w : 1) * (uint32_t)(axis < 3 ? c : 1);
-        return ARM_CMSIS_NN_SUCCESS;
-    }
     const uint64_t pair_nh = (uint64_t)n * (uint64_t)h;
     const uint64_t pair_wc = (uint64_t)w * (uint64_t)c;
     if (pair_nh && pair_wc && (pair_nh > (uint64_t)INT32_MAX || pair_wc > (uint64_t)INT32_MAX))
@@ -160,11 +147,10 @@ static inline arm_cmsis_nn_status arm_nn_arg_extrema_lines(const cmsis_nn_dims *
  * encodings. The argument checks are straight-line and divide nothing
  * (arm_nn_arg_extrema_lines), the storage width and the sense of the
  * comparison are fixed outside the element loop, and the element loop
- * carries one branch, its own. Measured on the farm's Apollo510B before
- * the small-extent bound, the entry took 196 cycles for one line of K = 4
- * scores; what the bound changes is unmeasured. Width and `maximum` are
- * literals at every call, which is what makes each wrapper's body one
- * specialised loop. */
+ * carries one branch, its own. Measured on the farm's Apollo510B with these
+ * checks written inline in this function, the entry took 196 cycles for one
+ * line of K = 4 scores. Width and `maximum` are literals at every call, which
+ * is what makes each wrapper's body one specialised loop. */
 static inline arm_cmsis_nn_status arm_nn_arg_extrema(const void *input_data,
                                                      const cmsis_nn_dims *input_dims,
                                                      int32_t axis,
