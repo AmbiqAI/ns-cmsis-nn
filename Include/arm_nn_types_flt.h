@@ -346,7 +346,7 @@ typedef struct
     #define ARM_NN_TREE_MAX_NODES (32767)
     /** Most leaves in a table: the leaf code -(leaf + 1) of an int16_t reaches -32768. */
     #define ARM_NN_TREE_MAX_LEAVES (32768)
-    /** Most trees in a table: the uint16_t tree counter of the forest the walk was ported from. */
+    /** Most trees in a table: UINT16_MAX, so a table's tree count fits a uint16_t. */
     #define ARM_NN_TREE_MAX_TREES (65535)
     /** Most features in a row: bit 15 of the feature field is the NaN route. */
     #define ARM_NN_TREE_MAX_FEATURES (32767)

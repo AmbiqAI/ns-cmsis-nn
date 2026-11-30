@@ -1755,25 +1755,38 @@ arm_cmsis_nn_status arm_nn_sqrt_f32(const float32_t *input, float32_t *output, i
 /**
  * @brief Elementwise exponential, `exp(x)`: the LiteRT `EXP` builtin on a float32 tensor.
  *
- * The scalar body, `arm_nn_exp_scalar_f32` in `Internal/arm_nn_exp_flt.h`, is a port of a
- * reference float32 exponential: a Cody-Waite reduction
- * `x = n ln2 + r` and a degree-6 minimax polynomial in `r` evaluated in `fmaf`, scaled by
- * `2^n` through the exponent bits. Its result is bit-identical to the reference's on all
- * 4 278 190 082 non-NaN float32 inputs, measured exhaustively, and does not depend on
- * the optimisation level, on contraction or on the compiler (GCC or LLVM fast-math):
- * every classification is on the bit pattern and the scaling leaves no float operation
- * to reassociate.
+ * The scalar body, `arm_nn_exp_scalar_f32` in `Internal/arm_nn_exp_flt.h`, is a Cody-Waite
+ * reduction `x = n ln2 + r` and a degree-6 minimax polynomial in `r` evaluated in `fmaf`,
+ * scaled by `2^n` through the exponent bits. Its bits do not depend on the optimisation
+ * level or on contraction: every classification is an integer compare on the input's bit
+ * pattern, every step of the reduction and the polynomial is one explicit `fmaf`, and the
+ * scaling is an integer add to the exponent field followed by one float multiply, which
+ * leaves no float operation to reassociate. Built with Apple clang 21 for arm64 at `-O2`
+ * and at `-O3 -ffast-math`, the body returns the same bits on all 2^32 inputs. On every
+ * build that runs it, test_arm_nn_exp_f32 holds the body on 2 183 inputs to the bits
+ * `generate_exp_flt_data.py` computes from the body's operations in exact arithmetic.
  *
  * Value path per leg: under `ARM_MATH_MVEF && !ARM_MATH_AUTOVECTORIZE` a Helium body,
  * `arm_nn_exp_mve_f32`, runs the same operations four lanes at a time, tail-predicated,
  * and is bit-identical to the scalar body on every input whose scalar result is not
- * subnormal; every other build runs the scalar body.
+ * subnormal; every other build runs the scalar body. test_arm_nn_exp_f32 compares the two
+ * bit for bit on 3 373 772 bit patterns: every 4 099th of the 2^32, and every one of
+ * `[-104, -87]` and `[88, 88.75]`.
  *
- * Accuracy: `|y - exp(x)| <= 2^-149 + 2.5e-7 * exp(x)` against a float64 exponential,
- * the reference's tolerance for its exponential, measured over
- * every float32 argument this body computes, `[-103.97, 88.7228317]`: at most 1.09 ulp
- * from the float64 exponential for a normal result, 0.93 of a subnormal step below the
- * normal range. The identity above is what carries that measurement here.
+ * Accuracy: `|y - exp(x)| <= 2^-149 + 2.5e-7 * exp(x)` against a float64 exponential, the
+ * bound test_arm_nn_exp_f32 holds. Measured for the scalar body on the host over all
+ * 4 278 190 082 non-NaN float32 inputs, against libm's `exp` of the input widened to
+ * double, with the worst inputs confirmed in the 60-digit decimal arithmetic of
+ * `generate_exp_flt_data.py`:
+ * - a normal result is at most 1.088026 ulp from `exp(x)`, at `x = 0x40A66AB3` (5.20052481);
+ * - a subnormal result is at most 0.928864 of a step of `2^-149` from `exp(x)`, at
+ *   `x = 0xC2AF5C3C` (-87.6801453);
+ * - every finite result, `+0` included, is within the bound, using at most 0.501035 of it
+ *   (at `x = 0xC2CFF0A5`, -103.970009, the first input that returns `+0`);
+ * - every `+Inf` is at an input whose `exp(x)` is at or above `2^128 - 2^103`, so `+Inf` is
+ *   the float32 rounding of it.
+ * The figures hold for both builds above, whose results are identical, and on the Helium leg
+ * wherever its result equals the scalar body's.
  *
  * Results by input:
  * - NaN: the same NaN with the quiet bit set, sign and payload kept.
@@ -2954,8 +2967,8 @@ arm_cmsis_nn_status arm_topk_v2_f32(const float32_t *input_data,
  * writer's validator holds that, and the walk does not check it.
  *
  * Limits, and why each: node_count 1..32767 (a child field is int16_t); leaf_count 1..32768 (the leaf
- * code -(leaf + 1) of an int16_t reaches -32768); tree_count 1..65535 (the uint16_t tree counter of the
- * forest this was ported from); feature_count 1..32767 (bit 15 of the feature field is the NaN route).
+ * code -(leaf + 1) of an int16_t reaches -32768); tree_count 1..65535 (UINT16_MAX, so a table's tree count
+ * fits a uint16_t); feature_count 1..32767 (bit 15 of the feature field is the NaN route).
  * Trees need not be disjoint: two roots may name one split.
  *
  * Step budget: a tree of node_count splits cannot need more than node_count steps, so a walk that
@@ -2972,10 +2985,9 @@ arm_cmsis_nn_status arm_topk_v2_f32(const float32_t *input_data,
  * No scratch, no state, no Helium path: the walk is compares and dependent loads, one scalar loop on
  * every backend.
  *
- * This is a port of a reference tree traversal with its strict argument removed, so the one
- * rule is the <= above and a writer normalises a strict library's thresholds. Two more departures, each
- * neutral to the leaves of a well-formed table: the NaN test is on the bits rather than isnan, and the
- * step budget returns ARM_CMSIS_NN_FAILURE where the reference returns its argument error.
+ * One compare rule, the <= above, with no strict form: a table for splits that compare strictly carries
+ * thresholds its writer has chosen so that <= takes the same routes. The step budget has a status of its own,
+ * ARM_CMSIS_NN_FAILURE, so a cyclic table is told apart from an argument error.
  *
  * cmsis_nn_tree_node_f32 is an ABI from this version on: a table writer packs into this
  * record, 12 bytes with threshold at 0, feature at 4, left at 6, right at 8 and two bytes of padding, which a writer

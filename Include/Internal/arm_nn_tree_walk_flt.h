@@ -27,7 +27,7 @@ ARM_NN_STATIC_ASSERT(offsetof(cmsis_nn_tree_node_f32, right) == 8, tree_node_rig
 
 /* Walk one tree of a packed table from split `index`, which the caller has checked is below
  * node_count; the leaf it reaches goes to *leaf_id, which is written only on success. The checks
- * and the step budget are the port's, and arm_nn_tree_walk_f32's header states what each returns.
+ * and the step budget are those arm_nn_tree_walk_f32's header states, with what each returns.
  * The counts come by value, so a caller that holds them in locals keeps them in registers across
  * the store of a leaf, which may otherwise alias the table's int32_t fields and force their
  * reload. Each visited split reads its feature through one memcpy: the tree-walk suite counts

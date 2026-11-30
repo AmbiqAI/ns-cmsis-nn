@@ -20,8 +20,10 @@
 /*
  * The bound of the contract (Include/arm_nnfunctions_flt.h, arm_nn_exp_f32):
  * |y - e| <= EXP_F32_ATOL + EXP_F32_RTOL * e against the float64 exponential e.
- * The values are the reference exponential's tolerance, measured over every float32
- * argument of the body this kernel ports bit for bit.
+ * Its basis is a host run of the scalar body, arm_nn_exp_scalar_f32, over all
+ * 4 278 190 082 non-NaN float32 inputs against libm's exp of the input widened to
+ * double, which found every finite result within it, at most 0.501035 of it used; the
+ * header's Accuracy paragraph has the run and its figures.
  */
 #define EXP_F32_ATOL 0x1.0p-149
 #define EXP_F32_RTOL 2.5e-7

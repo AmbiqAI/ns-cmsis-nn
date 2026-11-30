@@ -17,7 +17,7 @@
 #include <stddef.h>
 #include <string.h>
 
-/* Walk one tree. The checks and the step budget are the port's; see the header for what each returns. */
+/* Walk one tree. The checks and the step budget are those the header states; see it for what each returns. */
 static arm_cmsis_nn_status
 twp_walk_one(const float32_t *input, const cmsis_nn_tree_table_f32 *table, int32_t index, int32_t *leaf_id)
 {

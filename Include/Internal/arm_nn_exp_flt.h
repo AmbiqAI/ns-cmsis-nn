@@ -31,8 +31,7 @@
 /*
  * exp(x) in float32 for arm_nn_exp_f32 and the RBF kernel.
  *
- * The value is that of the reference exponential this body was ported from, bit for
- * bit on every non-NaN input:
+ * Results, by input:
  *
  *   x NaN             x with the quiet bit set, sign and payload kept
  *   x < -103.97f      +0 (-inf included)
@@ -46,21 +45,33 @@
  * with its constant and linear terms 1, so exp(0) is exactly 1.
  *
  * Every classification is on the integer bit pattern, so -ffinite-math-only cannot
- * fold it and FPSCR.DN cannot change a NaN's payload. -0 takes the -0.5 that the
- * sign bit selects where the reference's `x < 0.0f` takes +0.5; n is 0 either way.
+ * fold it and FPSCR.DN cannot change a NaN's payload. The rounding term +-0.5 is the
+ * input's sign bit on the bits of 0.5, with no float compare; -0 takes -0.5, and n is
+ * 0 as for +0.
  *
- * The scaling by 2^n holds its bits by construction, whatever the compiler, the
- * optimisation level or the contraction setting: n is in [-150, 128], so 2^n is not
- * always a float32. The reference writes it as (p * 2^(n/2)) * 2^(n - n/2), whose first
- * product is exact; AppleClang at -O3 -ffast-math reassociates that to
- * p * (2^(n/2) * 2^(n - n/2)), which overflows at n = 128 and underflows at n = -150
- * (90 581 inputs differ). Here the first, exact step is an integer add of n/2 to p's
+ * The scaling by 2^n holds its bits by construction, whatever the optimisation level
+ * or the contraction setting: n is in [-150, 128], so 2^n is not always a float32 and
+ * the scaling takes two factors, 2^(n/2) and 2^(n - n/2). Written as two float
+ * products, (p * 2^(n/2)) * 2^(n - n/2), a compiler allowed to reassociate (-ffast-math)
+ * may evaluate p * (2^(n/2) * 2^(n - n/2)), whose inner product overflows at n = 128
+ * and underflows at n = -150. Here the first, exact step is an integer add of n/2 to p's
  * exponent field -- p * 2^(n/2) is a normal float for every n reached, since p is in
  * [0.70, 1.42] and n/2 in [-75, 64] -- and the only float operation left is one
  * multiply by the normal 2^(n - n/2). Nothing remains for an optimiser to reorder, and
  * the result, subnormal or not, is rounded once. The shift is of the uint32_t cast,
  * so a negative n/2 wraps to the same bits without the undefined left shift of a
  * negative int.
+ *
+ * Accuracy, measured on the host over all 4 278 190 082 non-NaN float32 inputs against
+ * libm's exp of the input widened to double, the worst inputs confirmed in the 60-digit
+ * decimal arithmetic of Tests/UnitTest/TestCases/generate_exp_flt_data.py: a normal
+ * result is at most 1.088026 ulp from exp(x) (x = 0x40A66AB3, 5.20052481), a subnormal
+ * one at most 0.928864 of a step of 2^-149 (x = 0xC2AF5C3C, -87.6801453), every
+ * finite result is within 2^-149 + 2.5e-7 * exp(x), and every +inf is at an x whose
+ * exp(x) is at or above 2^128 - 2^103, where float32 rounding overflows. The body
+ * was built with Apple clang 21 for arm64 at -O2 and at -O3 -ffast-math; the two
+ * builds return the same bits on all 2^32 inputs. arm_nn_exp_f32's header states the
+ * figures in full.
  *
  * FPSCR: the rounding mode is neither set nor read; a subnormal result follows FZ
  * (with FZ set it is +0); a subnormal input reads as zero under FZ, and its result is
@@ -151,8 +162,7 @@ __STATIC_FORCEINLINE float32_t arm_nn_exp_scalar_f32(float32_t x)
  * A lane the guards replace (an infinity, x < -103.97f) computes saturated or wrapped
  * integers on the way and is discarded. The result is bit-identical to the scalar body
  * whenever that result is not subnormal. Helium flushes a subnormal result to +0
- * whatever FPSCR.FZ holds (measured on the Apollo510B for a four-row RBF block
- * kernel that runs these operations), so the lanes whose
+ * whatever FPSCR.FZ holds (measured on the Apollo510B), so the lanes whose
  * scalar result is below 2^-126, x in [-103.97f, -87.3366f), return +0 here.
  */
 __STATIC_FORCEINLINE float32x4_t arm_nn_exp_mve_f32(float32x4_t x)
