@@ -149,13 +149,15 @@ def _parse(path: Path, raw: object, signatures: SignatureSet) -> Implementation:
             raise _fail(path, f"{here}: lifetime {b['lifetime']!r} is not one of {sorted(voc.LIFETIMES)}")
         if not isinstance(b["align"], int) or isinstance(b["align"], bool) or b["align"] < 1:
             raise _fail(path, f"{here}: align {b['align']!r} is not a positive integer")
+        if not isinstance(b["optional"], bool):
+            raise _fail(path, f"{here}: optional {b['optional']!r} is not a boolean")
         if b["param"] is not None and b["param"] not in {p.name for p in signatures.require(entry).params}:
             raise _fail(path, f"{here}: {entry} has no parameter {b['param']!r}")
         buffers.append(Buffer(name=b["name"], param=b["param"],
                               size_query=None if query is None else _symbol(path, f"{here}.size_query", signatures,
                                                                             query["symbol"]),
                               size_args={} if query is None else dict(query["args"]),
-                              lifetime=b["lifetime"], align=b["align"], optional=bool(b["optional"]),
+                              lifetime=b["lifetime"], align=b["align"], optional=b["optional"],
                               format=b["format"]))
     names = [b.name for b in buffers]
     if len(set(names)) != len(names):

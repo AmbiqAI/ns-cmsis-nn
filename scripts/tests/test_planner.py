@@ -646,6 +646,31 @@ def test_depthwise_opt_dsp_counter_limits(libs):
     assert plan_dw_opt(lib, target(DSP), params, i, f, o, 0)[0] == OK
 
 
+# dw_params() takes (w, h). The channelwise kernels walk an axis in int32: kw * dilation_w taps from -pad, and one
+# stride past the last output.
+@pytest.mark.parametrize("isa, autovectorize", [(DSP, 0), (MVE, 0), (MVE, 1)])
+@pytest.mark.parametrize("layer, status", [
+    (dict(c=8, h=1, w=1, k=(1, 3), pad=(715827882, 0), dilation=(715827882, 1)), OK),  # 3 * d == INT32_MAX - 1
+    (dict(c=8, h=1, w=1, k=(1, 3), pad=(715827883, 0), dilation=(715827883, 1)), E_RANGE),
+    (dict(c=8, h=1, w=1, k=(1, 3), pad=(1 << 30, 0), dilation=(1 << 30, 1)), E_RANGE),
+    (dict(c=8, h=1, w=1, k=(1, 1), pad=(1 << 30, 0), stride=((1 << 30) + 1, 1)), OK),
+    (dict(c=8, h=1, w=1, k=(1, 1), pad=(1 << 30, 0), stride=(2**31 - 1, 1)), E_RANGE),
+    (dict(c=8, h=1, w=1, k=(1, 1), pad=(0, 1 << 30), stride=(1, (1 << 30) + 1)), OK),
+    (dict(c=8, h=1, w=1, k=(1, 1), pad=(0, 1 << 30), stride=(1, 2**31 - 1)), E_RANGE),
+])
+def test_depthwise_opt_channelwise_coordinates_fit_int32(libs, isa, autovectorize, layer, status):
+    params, i, f, o = dw_layer(**layer)
+    tgt = target(isa, autovectorize)
+    got, plan = plan_dw_opt(libs[GCC], tgt, params, i, f, o, 0)
+    assert got == status
+    if status == OK:
+        assert plan.route == CHANNELWISE
+    got, plan = plan_dw(libs[GCC], tgt, params, i, f, o)
+    assert got == status
+    if status == OK:
+        assert plan.route == OPT
+
+
 @pytest.mark.parametrize("toolchain", [GCC, ARMCLANG])
 @pytest.mark.parametrize("isa, autovectorize", [(SCALAR, 0), (DSP, 0), (MVE, 0), (MVE, 1)])
 @pytest.mark.parametrize("n", [1, 2, 5])

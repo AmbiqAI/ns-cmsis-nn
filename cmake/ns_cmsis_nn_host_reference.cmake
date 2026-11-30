@@ -51,6 +51,11 @@ function(_ns_cmsis_nn_host_reference_check_settings target)
   if(NOT TARGET ${target})
     _ns_cmsis_nn_host_reference_fail("'${target}' is not a target")
   endif()
+  get_property(multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+  if(multi_config)
+    _ns_cmsis_nn_host_reference_fail(
+      "its manifest names one archive; use a single-configuration generator such as Ninja (got ${CMAKE_GENERATOR})")
+  endif()
   if(CMAKE_CROSSCOMPILING)
     _ns_cmsis_nn_host_reference_fail(
       "it is built for the host CPU; configure it without a cross toolchain (CMAKE_SYSTEM_NAME=${CMAKE_SYSTEM_NAME})")

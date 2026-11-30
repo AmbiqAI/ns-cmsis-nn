@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ctypes
 import hashlib
+import operator
 import os
 import re
 import shutil
@@ -101,6 +102,9 @@ class Target:
     def __post_init__(self) -> None:
         if self.isa not in ISAS:
             raise ValueError(f"isa {self.isa!r} is not one of {sorted(ISAS)}")
+        for flag in ("autovectorize", "single_rounding"):
+            if not isinstance(getattr(self, flag), bool):
+                raise ValueError(f"{flag} must be a bool, got {getattr(self, flag)!r}")
         if self.autovectorize and self.isa != "mve":
             raise ValueError("autovectorize applies to an mve target only")
 
@@ -148,18 +152,31 @@ def _dw_params(ch_mult, stride, padding, dilation) -> _DwConvParams:
                          _Activation(-128, 127))
 
 
+def _integers(values, what: str, low: int, high: int, kind: str) -> list[int]:
+    """The elements as ints; operator.index() takes numpy integers and refuses floats, so nothing is truncated."""
+    out = []
+    for v in values:
+        try:
+            if isinstance(v, bool):
+                raise TypeError
+            n = operator.index(v)
+        except TypeError:
+            raise ValueError(f"{what} holds {v!r}, which is not an integer") from None
+        if not low <= n <= high:
+            raise ValueError(f"{what} holds {n}, which is outside {kind}")
+        out.append(n)
+    return out
+
+
 def _int32_array(values: Sequence[int], what: str):
-    if not all(-2**31 <= int(v) <= INT32_MAX for v in values):
-        raise ValueError(f"{what} holds a value outside int32")
-    return (ctypes.c_int32 * len(values))(*[int(v) for v in values])
+    checked = _integers(values, what, -2**31, INT32_MAX, "int32")
+    return (ctypes.c_int32 * len(checked))(*checked)
 
 
 def _int8_array(values, what: str):
     data = bytes(values) if isinstance(values, (bytes, bytearray, memoryview)) else None
     if data is None:
-        if not all(-128 <= int(v) <= 127 for v in values):
-            raise ValueError(f"{what} holds a value outside int8")
-        data = bytes(int(v) & 0xFF for v in values)
+        data = bytes(v & 0xFF for v in _integers(values, what, -128, 127, "int8"))
     return (ctypes.c_int8 * len(data)).from_buffer_copy(data), len(data)
 
 

@@ -119,6 +119,10 @@ def test_target_validation():
         Target("neon")
     with pytest.raises(ValueError, match="mve target only"):
         Target("dsp", autovectorize=True)
+    for flags in (dict(single_rounding=2**32), dict(single_rounding=1), dict(autovectorize="yes"),
+                  dict(autovectorize=None)):
+        with pytest.raises(ValueError, match="must be a bool"):
+            Target("mve", **flags)
 
 
 def test_open_planner(cache):
@@ -193,6 +197,8 @@ def test_packed_stream_reads_the_filter_as_output_rows(planner):
 @pytest.mark.parametrize("kwargs, match", [
     (dict(filter_offset=2**32), "filter_offset"),
     (dict(filter_offset=1.0), "filter_offset"),
+    (dict(multipliers=[1 << 30] * 3 + [1.5]), "multipliers holds 1.5, which is not an integer"),
+    (dict(shifts=[-1] * 3 + [-1.5]), "shifts holds -1.5, which is not an integer"),
 ])
 def test_packed_arguments_checked_before_the_call(planner, kwargs, match):
     args = dict(filter_dims=(8, 1, 1, 4), filter_offset=0, multipliers=[1 << 30] * 4, shifts=[-1] * 4)
@@ -272,6 +278,22 @@ def test_vector_sum_matches_its_definition(planner, cols, rows, lhs_offset, rhs_
                                  bias=bias) == vector_sum(data, cols, rows, lhs_offset, rhs_offset, bias)
 
 
+class _Index:
+    def __init__(self, value):
+        self.value = value
+
+    def __index__(self):
+        return self.value
+
+
+def test_vector_sum_takes_integer_like_elements(planner):
+    plain = planner.vector_sum_s8([-128, 2, 127], cols=3, rows=1, lhs_offset=0, rhs_offset=0, bias=[5])
+    assert planner.vector_sum_s8([_Index(-128), _Index(2), _Index(127)], cols=3, rows=1, lhs_offset=0, rhs_offset=0,
+                                 bias=[_Index(5)]) == plain
+    assert planner.vector_sum_s8(bytes([0x80, 2, 127]), cols=3, rows=1, lhs_offset=0, rhs_offset=0,
+                                 bias=[5]) == plain
+
+
 @pytest.mark.parametrize("kwargs, match", [
     (dict(data=[1, 2, 3], cols=0, rows=1), "positive"),
     (dict(data=[1, 2, 3], cols=2, rows=1), "cols \\* rows"),
@@ -283,6 +305,10 @@ def test_vector_sum_matches_its_definition(planner, cols, rows, lhs_offset, rhs_
     (dict(data=[1, 2, 3], cols=3, rows=1, lhs_offset=2**32 + 1), "lhs_offset"),
     (dict(data=[1, 2, 3], cols=3, rows=1, rhs_offset=2**32), "rhs_offset"),
     (dict(data=[1, 2, 3], cols=3, rows=1, rhs_offset=True), "rhs_offset"),
+    (dict(data=[1, 2, 127.9], cols=3, rows=1), "127.9, which is not an integer"),
+    (dict(data=[1, 2, True], cols=3, rows=1), "True, which is not an integer"),
+    (dict(data=[1, 2, "3"], cols=3, rows=1), "'3', which is not an integer"),
+    (dict(data=[1, 2, 3], cols=3, rows=1, bias=[-1.5]), "-1.5, which is not an integer"),
 ])
 def test_vector_sum_refusals(planner, kwargs, match):
     kwargs.setdefault("bias", None)

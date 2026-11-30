@@ -128,6 +128,20 @@ class HostReferenceRefusalTests(unittest.TestCase):
         log = self.refused("-DCMAKE_SYSTEM_NAME=Generic", "-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY")
         self.assertIn("configure it without a cross toolchain", log)
 
+    @unittest.skipUnless(shutil.which("ninja"), "Ninja Multi-Config needs ninja")
+    def test_multi_config_generator_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(
+                ["cmake", "-S", str(ROOT), "-B", str(Path(tmp) / "b"), "-G", "Ninja Multi-Config",
+                 "-DNS_CMSIS_NN_HOST_REFERENCE=ON"],
+                text=True, capture_output=True, check=False,
+            )
+        log = " ".join((result.stdout + result.stderr).split())
+        self.assertNotEqual(result.returncode, 0, log)
+        self.assertIn(f"{REFUSAL} its manifest names one archive", log)
+        self.assertIn("(got Ninja Multi-Config)", log)
+        self.assertNotIn("written multiple times", log)
+
     def test_compiler_without_float16_is_refused(self):
         # Fault injection: hide the compiler's float16 support from the header.
         log = self.refused("-DCMAKE_C_FLAGS=-U__FLT16_MAX__ -U__ARM_FP16_FORMAT_IEEE -Wno-builtin-macro-redefined")
