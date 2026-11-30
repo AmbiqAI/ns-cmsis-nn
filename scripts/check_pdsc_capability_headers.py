@@ -1,27 +1,35 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright 2026 Ambiq <opensource@ambiq.com>
 # SPDX-License-Identifier: LicenseRef-Ambiq-Apollo-SDK
-"""Compile a consumer of every inline header a capability macro advertises, against each heliaCORE component's
-declared files alone.
+"""Compile a consumer of every inline header a public header advertises, against each heliaCORE component's declared
+files alone.
 
-A capability macro of a public header (Include/*.h), `#define ARM_NN_HAS_<name>`, whose documentation comment names
-an `Internal/<header>.h` tells a consumer that it may include that header once the macro is defined. For each heliaCORE
-component of the pdsc, the files it declares as headers are copied into an empty tree at their pack paths, and for
-each advertised header a translation unit that includes the macro's public header and then, under
-`#if defined(<macro>)`, the advertised one is compiled with only that tree on the include path: the pack root and the
-directories of the declared headers, the paths a CMSIS-Pack build adds. A component advertises the macros of the
-public headers it declares. A header the component does not declare, or
-one its includes reach that the component does not declare, fails the compile.
+A public header (Include/*.h) advertises an inline header when one of its comments names a header that exists under
+Include/Internal/: by its path (`Internal/<name>.h`, with or without a leading `Include/`, subdirectories included) or
+by its bare file name, in any comment style (`/** */`, `/* */`, `//`), anywhere in the file. The header is checked
+whether or not the comment sits above a macro. When it does sit above a capability macro, `#define ARM_NN_HAS_<name>`
+(blank lines, comments and conditional directives between the two allowed), the macro is the one the message names
+and the one the consumer guards on. A comment that names an `Internal/...h` path the repository does not have is a
+failure. Names in code and in string literals, an `#include` line among them, are not comments and do not count.
 
-The macros drive the check: a macro added with a header in its comment is covered without an edit here. A tree with
-no such macro, or a macro that names a header the repository does not have, is a failure, so the check cannot pass
-by finding nothing.
+For each heliaCORE component of the pdsc, the files it declares as headers are copied into an empty tree at their pack
+paths, and for each inline header advertised by a public header the component declares, a translation unit that
+includes that public header, fails with `#error` unless each macro the header's comments sit above is defined, and
+then includes the advertised header, is compiled with only that tree on the include path: the pack root and the
+directories of the declared headers, the paths a CMSIS-Pack build adds. A header the component does not declare, one
+its includes reach that the component does not declare, or a macro that is not defined in the configuration compiled
+(DEFINES, and the compiler's own macros) fails the compile, so a macro under a condition the check does not meet is
+reported, not counted as checked.
+
+The comments drive the check: a comment that names an inline header is covered without an edit here, however it is
+spelt. A tree in which no comment names an inline header is a failure, so the check cannot pass by finding nothing.
 
 check_pdsc.py's header closure (its check 11) follows the #include lines of declared files; a header that only a
-macro's comment names is outside its reach, which is why this check compiles the consumer.
+comment names is outside its reach, which is why this check compiles the consumer.
 
 Usage: check_pdsc_capability_headers.py [--cc CC] [--root DIR]
-Exit status: 0 every component compiles its consumer; 1 a component fails, or the tree has nothing to check; 2 usage.
+Exit status: 0 every component compiles its consumers; 1 a component fails, a comment names a missing Internal/
+header, or the tree has nothing to check; 2 usage.
 """
 
 from __future__ import annotations
@@ -35,27 +43,88 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
 
-_CAPABILITY = re.compile(r"/\*\*((?:(?!\*/).)*)\*/\s*#\s*define\s+(ARM_NN_HAS_\w+)\b", re.S)
-_INTERNAL_HEADER = re.compile(r"\bInternal/[A-Za-z0-9_]+\.h\b")
+# A comment, or a string or character literal to step over (so that a quote holding `/*` or a path is not read).
+_LEXEME = re.compile(r"/\*.*?\*/|//[^\n]*|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", re.S)
+# A header name in a comment: a path or a bare file name ending in .h.
+_HEADER_NAME = re.compile(r"(?<![\w./-])[\w./-]*\.h(?![\w-])")
+# What may stand between a comment and the macro it sits above.
+_BETWEEN = re.compile(r"(?:\s+|/\*.*?\*/|//[^\n]*|#[ \t]*(?:if|ifdef|ifndef|elif|else|endif)\b[^\n]*)", re.S)
+_CAPABILITY = re.compile(r"#[ \t]*define[ \t]+(ARM_NN_HAS_\w+)\b")
 
 # The float configuration the consumer is compiled in: the advertised bodies are float32.
 DEFINES = ("-DARM_NN_ENABLE_F32=1", "-DARM_NN_ENABLE_F16=0")
 
 
-def capability_headers(root: Path) -> list[tuple[str, str, list[str]]]:
-    """(public header, macro, headers named) for every capability macro of Include/*.h whose comment names an
-    Internal/ header, in file and source order. Header names are relative to Include/."""
-    found = []
+class Mention(NamedTuple):
+    """A comment of a public header naming a header under Include/Internal/."""
+
+    public: str  # the public header, relative to the root (Include/<name>.h)
+    line: int  # the line of the name
+    header: str  # the header named, relative to Include/ (Internal/...)
+    macro: str | None  # the capability macro the comment sits above, if any
+    exists: bool  # whether the header is in Include/
+
+
+def _internal_path(name: str) -> str | None:
+    """The Internal/... path a header name in a comment spells, or None when it spells no such path."""
+    name = name.removeprefix("./")
+    if name.startswith("Internal/"):
+        return name
+    index = name.find("Include/Internal/")
+    return name[index + len("Include/") :] if index >= 0 else None
+
+
+def _macro_after(text: str, end: int) -> str | None:
+    """The capability macro defined after position `end`, past blank lines, comments and conditional directives."""
+    pos = end
+    while True:
+        step = _BETWEEN.match(text, pos)
+        if not step or step.end() == pos:
+            break
+        pos = step.end()
+    match = _CAPABILITY.match(text, pos)
+    return match.group(1) if match else None
+
+
+def mentions(root: Path) -> list[Mention]:
+    """Every comment of Include/*.h that names a header under Include/Internal/, by path or bare file name, in file
+    and source order, one per (public header, header named), with the first macro such a comment sits above."""
+    internal = root / "Include" / "Internal"
+    by_name: dict[str, list[str]] = {}
+    for path in sorted(internal.rglob("*.h")) if internal.is_dir() else []:
+        by_name.setdefault(path.name, []).append(path.relative_to(root / "Include").as_posix())
+    found: dict[tuple[str, str], Mention] = {}
     for public in sorted((root / "Include").glob("*.h")):
         text = public.read_text(encoding="utf-8")
-        for match in _CAPABILITY.finditer(text):
-            named = list(dict.fromkeys(_INTERNAL_HEADER.findall(match.group(1))))
-            if named:
-                found.append((f"Include/{public.name}", match.group(2), named))
-    return found
+        rel = f"Include/{public.name}"
+        for lexeme in _LEXEME.finditer(text):
+            if lexeme.group().startswith(("'", '"')):
+                continue
+            named = []
+            for name in _HEADER_NAME.finditer(lexeme.group()):
+                path = _internal_path(name.group())
+                if path is not None:
+                    headers = [path]
+                elif "/" not in name.group():
+                    headers = by_name.get(name.group(), [])
+                else:
+                    headers = []
+                line = text.count("\n", 0, lexeme.start() + name.start()) + 1
+                named.extend((line, header) for header in headers)
+            if not named:
+                continue
+            macro = _macro_after(text, lexeme.end())
+            for line, header in named:
+                earlier = found.get((rel, header))
+                if earlier is None:
+                    found[(rel, header)] = Mention(rel, line, header, macro, (root / "Include" / header).is_file())
+                elif earlier.macro is None and macro is not None:
+                    found[(rel, header)] = Mention(rel, earlier.line, header, macro, earlier.exists)
+    return list(found.values())
 
 
 def heliacore_components(root: Path) -> list[tuple[str, list[tuple[str, str]]]]:
@@ -72,35 +141,50 @@ def heliacore_components(root: Path) -> list[tuple[str, list[tuple[str, str]]]]:
     return components
 
 
-def consumers(declared: set[str], capabilities: list[tuple[str, str, list[str]]]) -> list[tuple[str, str, str]]:
-    """(macro, header, source) of one consumer per advertised header of a component that declares `declared`: the
-    macro's public header, then the advertised one under `#if defined(<macro>)`. Macros of a public header the
-    component does not declare are not advertised by it."""
+def _advertiser(variant: str, mention: Mention) -> str:
+    if mention.macro:
+        return f"component Cvariant='{variant}' defines {mention.macro}, which advertises {mention.header}"
+    return (
+        f"component Cvariant='{variant}' declares {mention.public}, whose comment at line {mention.line} names "
+        f"{mention.header}"
+    )
+
+
+def consumers(declared: set[str], found: list[Mention]) -> list[tuple[Mention, str]]:
+    """(mention, source) of one consumer per inline header advertised by a public header in `declared`: the public
+    header, an #error unless the macro the comment sits above is defined, then the advertised header. Mentions of a
+    public header the component does not declare are not advertised by it."""
     units = []
-    for public, macro, named in capabilities:
-        if public not in declared:
+    for mention in found:
+        if mention.public not in declared or not mention.exists:
             continue
-        for header in named:
-            source = (
-                f'#include "{Path(public).name}"\n'
-                f"#if defined({macro})\n"
-                f'#include "{header}"\n'
+        guard = ""
+        if mention.macro:
+            guard = (
+                f"#ifndef {mention.macro}\n"
+                f'#error "{mention.macro} is not defined in the configuration compiled, so {mention.header} is not '
+                'checked"\n'
                 "#endif\n"
-                "int arm_nn_capability_consumer(void);\n"
-                "int arm_nn_capability_consumer(void) { return 0; }\n"
             )
-            units.append((macro, header, source))
+        source = (
+            f'#include "{Path(mention.public).name}"\n'
+            f"{guard}"
+            f'#include "{mention.header}"\n'
+            "int arm_nn_capability_consumer(void);\n"
+            "int arm_nn_capability_consumer(void) { return 0; }\n"
+        )
+        units.append((mention, source))
     return units
 
 
 def check_component(
-    root: Path, cc: str, variant: str, entries: list[tuple[str, str]], capabilities: list[tuple[str, str, list[str]]]
+    root: Path, cc: str, variant: str, entries: list[tuple[str, str]], found: list[Mention]
 ) -> tuple[bool, list[str]]:
     """Copies the component's declared headers into an empty tree and compiles each of its consumers there."""
     declared = {name for category, name in entries if category == "header"}
-    units = consumers(declared, capabilities)
+    units = consumers(declared, found)
     if not units:
-        return True, [f"component Cvariant='{variant}' declares no public header with a capability macro"]
+        return True, [f"component Cvariant='{variant}' declares no public header that advertises an inline header"]
     failures = []
     with tempfile.TemporaryDirectory(prefix="pdsc-capability-") as tmp:
         tree = Path(tmp) / "pack"
@@ -115,7 +199,7 @@ def check_component(
                 shutil.copyfile(root / name, target)
                 include_dirs.append(target.parent)
         flags = [f"-I{d}" for d in dict.fromkeys(include_dirs)]
-        for macro, header, source in units:
+        for mention, source in units:
             unit = Path(tmp) / "consumer.c"
             unit.write_text(source, encoding="utf-8")
             command = [cc, "-x", "c", "-std=c11", "-fsyntax-only", *DEFINES, *flags, str(unit)]
@@ -126,32 +210,41 @@ def check_component(
             if result.returncode != 0:
                 detail = (result.stderr or result.stdout).strip().replace(f"{tmp}/pack/", "").replace(f"{tmp}/", "")
                 failures.append(
-                    f"component Cvariant='{variant}' defines {macro}, which advertises {header}, and a consumer that "
-                    f"includes it does not compile against the files the component declares:\n{detail}"
+                    f"{_advertiser(variant, mention)}, and a consumer that includes it does not compile against the "
+                    f"files the component declares:\n{detail}"
                 )
     if failures:
         return False, failures
-    return True, [f"component Cvariant='{variant}': a consumer of each of its {len(units)} advertised inline headers "
-                  "compiles"]
+    headers = len({mention.header for mention, _ in units})
+    return True, [
+        f"component Cvariant='{variant}': compiled {len(units)} consumer{'s' if len(units) != 1 else ''} of its "
+        f"{headers} advertised inline header{'s' if headers != 1 else ''} ("
+        + ", ".join(sorted({mention.header for mention, _ in units}))
+        + ")"
+    ]
 
 
 def run(root: Path, cc: str) -> int:
-    capabilities = capability_headers(root)
-    if not capabilities:
-        print("FAIL: no capability macro in Include/*.h names an Internal/ header; nothing was checked")
-        return 1
+    found = mentions(root)
     status = 0
-    for _, macro, named in capabilities:
-        for header in named:
-            if not (root / "Include" / header).is_file():
-                print(f"FAIL: {macro} names {header}, which is not in Include/")
-                status = 1
+    for mention in found:
+        if not mention.exists:
+            who = mention.macro or f"a comment of {mention.public}"
+            print(f"FAIL: {who} names {mention.header}, which is not in Include/ ({mention.public}:{mention.line})")
+            status = 1
+    if not any(mention.exists for mention in found):
+        print("FAIL: no comment of Include/*.h names a header of Include/Internal/; nothing was checked")
+        return 1
+    for mention in found:
+        if mention.exists:
+            macro = f" above {mention.macro}" if mention.macro else ""
+            print(f"advertised: {mention.header} by {mention.public}:{mention.line}{macro}")
     components = heliacore_components(root)
     if not components:
         print("FAIL: the pdsc has no heliaCORE component")
         return 1
     for variant, entries in components:
-        ok, messages = check_component(root, cc, variant, entries, capabilities)
+        ok, messages = check_component(root, cc, variant, entries, found)
         for message in messages:
             print(("OK: " if ok else "FAIL: ") + message)
         status |= 0 if ok else 1

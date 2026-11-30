@@ -54,11 +54,12 @@ jobs:
       - name: Run contract test
         run: python3 scripts/check_pdsc.py
 
-      # A capability macro whose comment names an Internal/ header tells a
-      # consumer it may include that header; the closure check above follows
-      # #include lines only, so a header named in a comment is out of its
-      # reach. Compile such a consumer against each component's declared
-      # files alone, so no component advertises a header it does not ship.
+      # A comment of a public header that names an Internal/ header, in any
+      # comment style and by path or bare file name, tells a consumer it may
+      # include that header; the closure check above follows #include lines
+      # only, so a header named in a comment is out of its reach. Compile such
+      # a consumer against each component's declared files alone, so no
+      # component advertises a header it does not ship.
       - name: Compile each component's advertised inline headers
         run: python3 scripts/check_pdsc_capability_headers.py
 
