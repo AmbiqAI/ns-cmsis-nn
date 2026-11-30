@@ -16,7 +16,6 @@ void setUp(void)
 }
 void tearDown(void) {}
 void test_arm_nn_rbf_kernel_f32_capability(void) { rk_capability(); }
-void test_arm_nn_rbf_kernel_f32_sum(void) { rk_sum_normal(); }
 void test_arm_nn_rbf_kernel_f32_stage(void) { rk_stage_normal(); }
 void test_arm_nn_rbf_kernel_f32_literal(void) { rk_literal(); }
 void test_arm_nn_rbf_kernel_f32_entry(void) { rk_entry_refusals(); }

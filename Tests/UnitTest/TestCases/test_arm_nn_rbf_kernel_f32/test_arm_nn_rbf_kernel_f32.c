@@ -8,21 +8,15 @@
 /* The rbf kernel stage of Internal/arm_nn_rbf_kernel_flt.h and its entry arm_nn_rbf_kernel_f32, against the
  * references of rbf_kernel_reference.h, row by row.
  *
- *   rk_sum_normal      every lane of arm_nn_rbf_sq_distance_block_f32, called a block of four rows at a time, against
- *                      the reference sum of the form compiled (ARM_NN_RBF_KERNEL_FUSED: fmaf a term; otherwise the
- *                      square rounded, then the add) on normal values, over every remainder of the rows and the
- *                      features modulo four and randomised shapes. The other form's sum is counted beside it, and
- *                      the distance between the two forms' references (lanes that differ, the largest difference in
- *                      units in the last place) is reported. A digest of every lane's bits is reported, so two builds
- *                      of the same seeds, one per leg, compare bit for bit.
- *   rk_stage_normal    the kernel values of the block body, the stage body and the entry on the same cases, each
- *                      lane against exp(reference sum * neg_gamma) with the exponential of the build's leg, held; on
- *                      the Helium leg also against the scalar exponential, counted with the largest difference in
- *                      units in the last place (the exponential's own design: Helium flushes a subnormal result);
- *                      and against the other form's reference, counted. neg_gamma is set per case from the first
- *                      row's sum so that the arguments spread over [-120, 0]: normal, subnormal and +0 results all
- *                      occur, and their counts are reported. Two digests: of every lane's bits, and of every lane
- *                      with a subnormal result read as +0, which two legs share.
+ *   rk_stage_normal    the kernel values of the block body, the stage body and the entry on normal values, over
+ *                      every remainder of the rows and the features modulo four and randomised shapes, each lane
+ *                      against exp(reference sum * neg_gamma) with the exponential of the build's leg, held; on the
+ *                      Helium leg also against the scalar exponential, counted with the largest difference in units
+ *                      in the last place (the exponential's own design: Helium flushes a subnormal result).
+ *                      neg_gamma is set per case from the first row's sum so that the arguments spread over
+ *                      [-120, 0]: normal, subnormal and +0 results all occur, and their counts are reported. Two
+ *                      digests: of every lane's bits, so two builds of the same seeds, one per leg, compare bit for
+ *                      bit, and of every lane with a subnormal result read as +0, which two legs share.
  *   rk_literal         the stage body called with literal rows and features, as a generated module calls it.
  *   rk_entry_refusals  every argument the entry refuses (NULL arrays, rows or features below one, a table above
  *                      INT32_MAX bytes, an output overlapping the input or the table) refused with nothing written.
@@ -34,17 +28,15 @@
  *   rk_special         a NaN of four encodings, both infinities, both zeros, both subnormals planted in the input or
  *                      a row; neg_gamma of either zero, NaN, either infinity, a subnormal, a large positive value; a
  *                      subnormal difference, a subnormal square, a square that overflows and a distance that
- *                      underflows the exponential: the lanes whose sum or kernel value differs from the reference,
- *                      counted by kind and site and reported, not held. Every lane the planted value does not reach
+ *                      underflows the exponential: the lanes whose kernel value differs from the reference, counted
+ *                      by kind and site and reported, not held. Every lane the planted value does not reach
  *                      is held as on normal values.
  *
  * The normal values have exponents in [-6, 6], so no difference, square or partial sum is subnormal. Every write of a
  * body past its last lane is seen by guard words; the table and the input sit at the end of arrays of their largest
  * size, so a read past one is seen by AddressSanitizer on the host. Under fast-math (RK_FAST_MATH) the compiler may
  * reorder a body compiled in this unit: the lane equalities are then counted and reported, and the guards and the
- * refusals are still held. The multiply-then-add form has a fixed rounding only where the build does not contract;
- * a build says so by defining RBF_TEST_NO_CONTRACT (with -ffp-contract=off, or Arm GNU in an ISO dialect), and only
- * there is that form held. */
+ * refusals are still held. */
 
 #include <arm_nnfunctions.h>
 #include <math.h>
@@ -77,17 +69,9 @@
     #define RK_FAST_MATH 0
 #endif
 
-#if defined(RBF_TEST_NO_CONTRACT)
-    #define RK_NO_CONTRACT 1
-#else
-    #define RK_NO_CONTRACT 0
-#endif
-
-/* The form compiled is held where its rounding is fixed: always for the fused form, only in a build that does not
- * contract for the multiply-then-add form; never under fast-math. */
-#define RK_HOLD_FORM (!RK_FAST_MATH && (ARM_NN_RBF_KERNEL_FUSED || RK_NO_CONTRACT))
-#define RK_FORM (ARM_NN_RBF_KERNEL_FUSED ? "fused" : "mul-add")
-#define RK_OTHER_FORM (ARM_NN_RBF_KERNEL_FUSED ? "mul-add" : "fused")
+/* The fused sum's rounding is fixed wherever the compiler does not reorder: the lanes are held except under
+ * fast-math. */
+#define RK_HOLD (!RK_FAST_MATH)
 
 static char rk_message[400];
 
@@ -112,12 +96,6 @@ static int rk_is_nan(uint32_t bits) { return (bits & UINT32_C(0x7fffffff)) > UIN
 static int rk_is_subnormal(uint32_t bits)
 {
     return (bits & UINT32_C(0x7f800000)) == 0 && (bits & UINT32_C(0x007fffff)) != 0;
-}
-
-static int rk_is_normal(uint32_t bits)
-{
-    const uint32_t exponent = bits & UINT32_C(0x7f800000);
-    return exponent != 0 && exponent != UINT32_C(0x7f800000);
 }
 
 /* True where the scalar arithmetic keeps a subnormal product: FPSCR.FZ clear on Arm, FTZ clear on a host. */
@@ -221,23 +199,16 @@ static int rk_guards_hold(int32_t lanes)
 
 typedef struct
 {
-    uint32_t sum[2];        /* [0] the form compiled, [1] the other form */
-    uint32_t kernel[2];     /* exp of each with the leg's exponential */
-    uint32_t kernel_scalar; /* the form compiled, the scalar exponential */
+    uint32_t kernel;        /* exp of the sum with the leg's exponential */
+    uint32_t kernel_scalar; /* exp of the sum with the scalar exponential */
 } rk_reference;
 
 static void rk_reference_of(const rk_case *c, int32_t row, rk_reference *r)
 {
     const float32_t *const values = c->table + row * c->features;
-    const float32_t fused = rk_reference_sum_fused(values, c->input, c->features);
-    const float32_t unfused = rk_reference_sum_unfused(values, c->input, c->features);
-    const float32_t form = ARM_NN_RBF_KERNEL_FUSED ? fused : unfused;
-    const float32_t other = ARM_NN_RBF_KERNEL_FUSED ? unfused : fused;
-    r->sum[0] = rk_bits(form);
-    r->sum[1] = rk_bits(other);
-    r->kernel[0] = rk_bits(rk_reference_exp_leg(rk_reference_argument(form, c->neg_gamma)));
-    r->kernel[1] = rk_bits(rk_reference_exp_leg(rk_reference_argument(other, c->neg_gamma)));
-    r->kernel_scalar = rk_bits(rk_reference_exp_scalar(rk_reference_argument(form, c->neg_gamma)));
+    const float32_t sum = rk_reference_sum_fused(values, c->input, c->features);
+    r->kernel = rk_bits(rk_reference_exp_leg(rk_reference_argument(sum, c->neg_gamma)));
+    r->kernel_scalar = rk_bits(rk_reference_exp_scalar(rk_reference_argument(sum, c->neg_gamma)));
 }
 
 /* ---- Lane tallies ---- */
@@ -249,7 +220,6 @@ typedef struct
     uint32_t nan_differs;           /* NaN-ness differs from the held reference */
     uint32_t other_differs;         /* bits differ from the second reference */
     uint32_t other_max_ulps;        /* the largest distance from it */
-    uint32_t other_max_ulps_normal; /* the same over lanes where both are normal numbers */
     uint32_t guard_failures;
     uint32_t first_got, first_want;                       /* the first lane that differs from the held reference */
     uint32_t digest;                                      /* FNV-1a over every lane's bits in order */
@@ -284,8 +254,6 @@ static void rk_count(rk_tally *t, uint32_t got, uint32_t want, uint32_t other)
     t->other_differs += got != other;
     const uint32_t u = rk_ulps(got, other);
     t->other_max_ulps = u > t->other_max_ulps ? u : t->other_max_ulps;
-    if (rk_is_normal(got) && rk_is_normal(other))
-        t->other_max_ulps_normal = u > t->other_max_ulps_normal ? u : t->other_max_ulps_normal;
     t->zero += (want & UINT32_C(0x7fffffff)) == 0;
     t->subnormal += rk_is_subnormal(want);
     t->one += want == UINT32_C(0x3f800000);
@@ -301,25 +269,6 @@ static int32_t rk_lanes_from(const rk_case *c, int32_t first)
     return c->rows - first < ARM_NN_RBF_BLOCK_ROWS ? c->rows - first : ARM_NN_RBF_BLOCK_ROWS;
 }
 
-/* Every block of one case through the squared-distance body. */
-static void rk_run_sum(const rk_case *c, rk_tally *t, rk_tally *forms)
-{
-    for (int32_t first = 0; first < c->rows; first += ARM_NN_RBF_BLOCK_ROWS)
-    {
-        const int32_t lanes = rk_lanes_from(c, first);
-        rk_clear_out();
-        arm_nn_rbf_sq_distance_block_f32(c->table + first * c->features, c->input, c->features, lanes, rk_out);
-        t->guard_failures += !rk_guards_hold(lanes);
-        for (int32_t j = 0; j < lanes; ++j)
-        {
-            rk_reference r;
-            rk_reference_of(c, first + j, &r);
-            rk_count(t, rk_bits(rk_out[j]), r.sum[0], r.sum[1]);
-            rk_count(forms, r.sum[1], r.sum[0], r.sum[0]);
-        }
-    }
-}
-
 enum
 {
     RK_BLOCK,
@@ -330,9 +279,8 @@ enum
 
 static const char *const rk_path_name[RK_PATHS] = {"block", "body", "entry"};
 
-/* One case through one path, every lane tallied against the leg's reference [0] and the scalar exponential [1]; the
- * forms tally takes the other form's reference against the form's. */
-static void rk_run_stage(int path, const rk_case *c, rk_tally *t, rk_tally *scalar, rk_tally *forms)
+/* One case through one path, every lane tallied against the leg's reference and the scalar exponential. */
+static void rk_run_stage(int path, const rk_case *c, rk_tally *t, rk_tally *scalar)
 {
     rk_clear_out();
     if (path == RK_BLOCK)
@@ -362,10 +310,8 @@ static void rk_run_stage(int path, const rk_case *c, rk_tally *t, rk_tally *scal
         rk_reference r;
         rk_reference_of(c, s, &r);
         const uint32_t got = rk_bits(rk_out[s]);
-        rk_count(t, got, r.kernel[0], r.kernel[1]);
+        rk_count(t, got, r.kernel, r.kernel_scalar);
         rk_count(scalar, got, r.kernel_scalar, r.kernel_scalar);
-        if (path == RK_BODY)
-            rk_count(forms, r.kernel[1], r.kernel[0], r.kernel[0]);
     }
 }
 
@@ -401,75 +347,23 @@ static void rk_capability(void)
     TEST_ASSERT_EQUAL_INT(4, ARM_NN_RBF_BLOCK_ROWS);
     snprintf(rk_message,
              sizeof(rk_message),
-             "rbf build: %s leg, %s form%s%s",
+             "rbf build: %s leg%s",
              RK_LEG,
-             RK_FORM,
-             RK_FAST_MATH ? ", fast-math" : "",
-             RK_NO_CONTRACT ? ", no contraction" : "");
+             RK_FAST_MATH ? ", fast-math" : "");
     TEST_MESSAGE(rk_message);
-}
-
-typedef struct
-{
-    rk_tally sum;
-    rk_tally forms;
-} rk_sum_state;
-
-static void rk_visit_sum(const rk_case *c, void *state)
-{
-    rk_sum_state *const s = (rk_sum_state *)state;
-    rk_run_sum(c, &s->sum, &s->forms);
-}
-
-static void rk_sum_normal(void)
-{
-    rk_sum_state s;
-    memset(&s, 0, sizeof(s));
-    const uint32_t cases = rk_shapes(UINT32_C(0x5eed0f1a), rk_visit_sum, &s);
-    snprintf(rk_message,
-             sizeof(rk_message),
-             "rbf sum %s %s%s: %lu cases, %lu lanes, equal %s %lu, differ from %s %lu (largest %lu ulp), digest "
-             "0x%08lx, guard failures %lu, first difference 0x%08lx against 0x%08lx",
-             RK_LEG,
-             RK_FORM,
-             RK_FAST_MATH ? " fast-math" : "",
-             (unsigned long)cases,
-             (unsigned long)s.sum.lanes,
-             RK_FORM,
-             (unsigned long)s.sum.equal,
-             RK_OTHER_FORM,
-             (unsigned long)s.sum.other_differs,
-             (unsigned long)s.sum.other_max_ulps,
-             (unsigned long)s.sum.digest,
-             (unsigned long)s.sum.guard_failures,
-             (unsigned long)s.sum.first_got,
-             (unsigned long)s.sum.first_want);
-    TEST_MESSAGE(rk_message);
-    snprintf(rk_message,
-             sizeof(rk_message),
-             "rbf forms sum: references of the two forms differ on %lu of %lu lanes, largest %lu ulp",
-             (unsigned long)(s.forms.lanes - s.forms.equal),
-             (unsigned long)s.forms.lanes,
-             (unsigned long)s.forms.other_max_ulps);
-    TEST_MESSAGE(rk_message);
-    TEST_ASSERT_EQUAL_UINT32(0, s.sum.guard_failures);
-#if RK_HOLD_FORM
-    TEST_ASSERT_EQUAL_UINT32(s.sum.lanes, s.sum.equal);
-#endif
 }
 
 typedef struct
 {
     rk_tally leg[RK_PATHS];
     rk_tally scalar[RK_PATHS];
-    rk_tally forms;
 } rk_stage_state;
 
 static void rk_visit_stage(const rk_case *c, void *state)
 {
     rk_stage_state *const s = (rk_stage_state *)state;
     for (int path = 0; path < RK_PATHS; ++path)
-        rk_run_stage(path, c, &s->leg[path], &s->scalar[path], &s->forms);
+        rk_run_stage(path, c, &s->leg[path], &s->scalar[path]);
 }
 
 static void rk_stage_normal(void)
@@ -483,12 +377,11 @@ static void rk_stage_normal(void)
         const rk_tally *const u = &s.scalar[path];
         snprintf(rk_message,
                  sizeof(rk_message),
-                 "rbf stage %s %s %s%s: %lu cases, %lu lanes (%lu +0, %lu subnormal, %lu one, %lu other normal), "
+                 "rbf stage %s %s%s: %lu cases, %lu lanes (%lu +0, %lu subnormal, %lu one, %lu other normal), "
                  "equal %lu, differ from the scalar exponential %lu (largest %lu ulp), digest 0x%08lx, flushed "
                  "digest 0x%08lx, guard failures %lu, first difference 0x%08lx against 0x%08lx",
                  rk_path_name[path],
                  RK_LEG,
-                 RK_FORM,
                  RK_FAST_MATH ? " fast-math" : "",
                  (unsigned long)cases,
                  (unsigned long)t->lanes,
@@ -505,34 +398,14 @@ static void rk_stage_normal(void)
                  (unsigned long)t->first_got,
                  (unsigned long)t->first_want);
         TEST_MESSAGE(rk_message);
-        snprintf(rk_message,
-                 sizeof(rk_message),
-                 "rbf stage %s %s: differ from the %s reference %lu (largest %lu ulp, %lu between normal results)",
-                 rk_path_name[path],
-                 RK_LEG,
-                 RK_OTHER_FORM,
-                 (unsigned long)t->other_differs,
-                 (unsigned long)t->other_max_ulps,
-                 (unsigned long)t->other_max_ulps_normal);
-        TEST_MESSAGE(rk_message);
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, t->guard_failures, rk_path_name[path]);
-#if RK_HOLD_FORM
+#if RK_HOLD
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(t->lanes, t->equal, rk_path_name[path]);
 #endif
     }
-    snprintf(rk_message,
-             sizeof(rk_message),
-             "rbf forms stage %s: kernel values of the two forms' references differ on %lu of %lu lanes, largest %lu "
-             "ulp (%lu between normal results)",
-             RK_LEG,
-             (unsigned long)(s.forms.lanes - s.forms.equal),
-             (unsigned long)s.forms.lanes,
-             (unsigned long)s.forms.other_max_ulps,
-             (unsigned long)s.forms.other_max_ulps_normal);
-    TEST_MESSAGE(rk_message);
-    /* Every path computes the same values where the form's rounding is fixed; elsewhere the entry's translation unit
+    /* Every path computes the same values where the sum's rounding is fixed; elsewhere the entry's translation unit
      * may round differently from this one's, and the digests above are reported. */
-#if RK_HOLD_FORM
+#if RK_HOLD
     TEST_ASSERT_EQUAL_HEX32(s.leg[RK_BLOCK].digest, s.leg[RK_BODY].digest);
     TEST_ASSERT_EQUAL_HEX32(s.leg[RK_BLOCK].digest, s.leg[RK_ENTRY].digest);
 #endif
@@ -560,7 +433,7 @@ static uint32_t rk_literal_case(int32_t rows, int32_t features, uint32_t *lanes)
     {
         rk_reference r;
         rk_reference_of(&c, s, &r);
-        failures += RK_HOLD_FORM && rk_bits(rk_out[s]) != r.kernel[0];
+        failures += RK_HOLD && rk_bits(rk_out[s]) != r.kernel;
         ++*lanes;
     }
     return failures;
@@ -578,9 +451,8 @@ static void rk_literal(void)
     }
     snprintf(rk_message,
              sizeof(rk_message),
-             "rbf literal %s %s: %lu lanes, failures %lu",
+             "rbf literal %s: %lu lanes, failures %lu",
              RK_LEG,
-             RK_FORM,
              (unsigned long)lanes,
              (unsigned long)failures);
     TEST_MESSAGE(rk_message);
@@ -781,8 +653,7 @@ static void rk_special_values(void)
     rk_seed(UINT32_C(0x0badcafe));
     for (int kind = 0; kind < RK_KINDS; ++kind)
     {
-        rk_tally sum, stage;
-        memset(&sum, 0, sizeof(sum));
+        rk_tally stage;
         memset(&stage, 0, sizeof(stage));
         for (int trial = 0; trial < 60; ++trial)
         {
@@ -795,10 +666,6 @@ static void rk_special_values(void)
             rk_clear_out();
             arm_nn_rbf_kernel_body_f32(c.input, c.table, c.rows, c.features, c.neg_gamma, rk_out);
             guard_failures += !rk_guards_hold(c.rows);
-            float32_t sums[RK_MAX_ROWS];
-            for (int32_t first = 0; first < c.rows; first += ARM_NN_RBF_BLOCK_ROWS)
-                arm_nn_rbf_sq_distance_block_f32(
-                    c.table + first * c.features, c.input, c.features, rk_lanes_from(&c, first), sums + first);
             for (int32_t s = 0; s < c.rows; ++s)
             {
                 rk_reference r;
@@ -806,10 +673,9 @@ static void rk_special_values(void)
                 const uint32_t got = rk_bits(rk_out[s]);
                 if (at < 0 || at == s)
                 {
-                    rk_count(&sum, rk_bits(sums[s]), r.sum[0], r.sum[1]);
-                    rk_count(&stage, got, r.kernel[0], r.kernel_scalar);
+                    rk_count(&stage, got, r.kernel, r.kernel_scalar);
                 }
-                else if (RK_HOLD_FORM && (got != r.kernel[0] || rk_bits(sums[s]) != r.sum[0]))
+                else if (RK_HOLD && got != r.kernel)
                 {
                     ++held_failures;
                 }
@@ -817,17 +683,13 @@ static void rk_special_values(void)
         }
         snprintf(rk_message,
                  sizeof(rk_message),
-                 "rbf special %s %s %s: %lu lanes reached, sum bits differ %lu (NaN-ness %lu, first 0x%08lx against "
-                 "0x%08lx), kernel bits differ %lu (NaN-ness %lu, first 0x%08lx against 0x%08lx), differ from the "
-                 "scalar exponential %lu, results %lu +0 %lu subnormal %lu one %lu inf %lu NaN %lu other normal",
+                 "rbf special %s %s %s: %lu lanes reached, kernel bits differ %lu (NaN-ness %lu, first 0x%08lx "
+                 "against 0x%08lx), differ from the scalar exponential %lu, results %lu +0 %lu subnormal %lu one "
+                 "%lu inf %lu NaN %lu other normal",
                  RK_LEG,
                  rk_kinds[kind].name,
                  rk_site_name[rk_kinds[kind].site],
                  (unsigned long)stage.lanes,
-                 (unsigned long)(sum.lanes - sum.equal),
-                 (unsigned long)sum.nan_differs,
-                 (unsigned long)sum.first_got,
-                 (unsigned long)sum.first_want,
                  (unsigned long)(stage.lanes - stage.equal),
                  (unsigned long)stage.nan_differs,
                  (unsigned long)stage.first_got,

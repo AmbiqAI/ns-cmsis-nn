@@ -31,19 +31,6 @@ static inline float32_t rk_reference_sum_fused(const float32_t *row, const float
     return acc;
 }
 
-/* From +0.0f, acc = acc + round(d * d): the square rounded before its sum. */
-static inline float32_t rk_reference_sum_unfused(const float32_t *row, const float32_t *input, int32_t features)
-{
-    volatile float32_t acc = 0.0f;
-    for (int32_t k = 0; k < features; ++k)
-    {
-        volatile float32_t d = row[k] - input[k];
-        volatile float32_t square = d * d;
-        acc = acc + square;
-    }
-    return acc;
-}
-
 /* The argument of the exponential: the sum times neg_gamma, one rounding. */
 static inline float32_t rk_reference_argument(float32_t sum, float32_t neg_gamma)
 {
