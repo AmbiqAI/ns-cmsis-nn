@@ -2780,6 +2780,9 @@ arm_cmsis_nn_status arm_reduce_sum_f32(const float32_t *input_data,
  * scalar leg and 2^-126 on the Helium leg, and the results exp(-2.125), 0x3df49946, and exp(-2), 0x3e0a9555. A
  * subnormal neg_gamma is zero on the Helium leg, so a finite sum's argument is a zero and its result 1, where the
  * scalar leg scales the sum: a sum of 2^120 with neg_gamma -2^-130 gives exp(-2^-10), 0x3f7fc008, on the scalar leg.
+ * An infinite sum, as from a square that overflows, times a subnormal neg_gamma is zero times infinity on the Helium
+ * leg, a NaN, where the scalar leg with FZ clear gives -inf and so +0: with one feature, input 0, reference 0x1p100f
+ * and neg_gamma -0x1p-130f the Helium leg returns 0x7fc00000 and the scalar leg 0x00000000.
  *
  * Results follow the exponential: a NaN anywhere in a row, in the input or in neg_gamma gives a NaN (its payload is
  * unspecified; on the Helium leg the default NaN of the arithmetic, quieted); an argument below -103.97f gives +0; a

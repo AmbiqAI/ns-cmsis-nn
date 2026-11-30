@@ -58,11 +58,12 @@
      * the argument is a zero and the result 1 where the scalar leg scales the subnormal sum (one feature, input 0,
      * table 0x1p-65f, neg_gamma -0x1p127f: 0x3f800000 in the Helium leg, exp(-0.125) = 0x3f61eb51 in the scalar leg);
      * a subnormal partial sum that later terms do not absorb changes a normal sum (table 0x1p-65f, 0x1p-63f: 2^-126
-     * in the Helium leg, 2^-126 + 2^-130 in the scalar leg); a subnormal neg_gamma is zero. The two legs return the
-     * same bits for a lane whose result is neither a NaN nor below 2^-126 when none of those values is subnormal as
-     * the scalar leg computes them with FZ clear: every step then has the same operands in both legs and a result that
-     * is not subnormal, and a subnormal argument gives 1 in both (the exponential's rule). arm_nn_rbf_kernel_f32's
-     * header has the worked results.
+     * in the Helium leg, 2^-126 + 2^-130 in the scalar leg); a subnormal neg_gamma is zero, so an infinite sum (a
+     * square that overflows) times it is zero times infinity in the Helium leg, a NaN, where the scalar leg with FZ
+     * clear gives -inf and so +0. The two legs return the same bits for a lane whose result is neither a NaN nor below
+     * 2^-126 when none of those values is subnormal as the scalar leg computes them with FZ clear: every step then has
+     * the same operands in both legs and a result that is not subnormal, and a subnormal argument gives 1 in both (the
+     * exponential's rule). arm_nn_rbf_kernel_f32's header has the worked results.
      *
      * The leg is the build's: Helium where ARM_MATH_MVEF is defined without ARM_MATH_AUTOVECTORIZE, scalar otherwise.
      * Both legs have one loop over the features, a feature a trip, so there is no feature remainder; the row remainder

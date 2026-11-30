@@ -28,7 +28,9 @@
  *                      INT32_MAX bytes, an output overlapping the input or the table) refused with nothing written.
  *   rk_subnormal_sums  a sum of 2^-130, and a normal sum whose first partial sum is 2^-130, through the entry: the
  *                      Helium leg reads the subnormal partial sum as +0, the scalar leg keeps it unless the scalar
- *                      arithmetic flushes (FPSCR.FZ, probed at run time), and every result word is held per leg.
+ *                      arithmetic flushes (FPSCR.FZ, probed at run time), and every result word is held per leg; and
+ *                      a square that overflows to +inf with a subnormal neg_gamma, which the Helium leg reads as
+ *                      zero (a NaN, its default NaN held) and the scalar leg keeps (+0) unless it flushes (a NaN).
  *   rk_special         a NaN of four encodings, both infinities, both zeros, both subnormals planted in the input or
  *                      a row; neg_gamma of either zero, NaN, either infinity, a subnormal, a large positive value; a
  *                      subnormal difference, a subnormal square, a square that overflows and a distance that
@@ -636,20 +638,27 @@ static void rk_entry_refusals(void)
 
 /* ---- Subnormal sums ---- */
 
-/* Two sums with a subnormal partial sum, through the entry, every word held per leg. The Helium leg reads a subnormal
- * partial sum as +0 whatever FPSCR.FZ holds; the scalar leg keeps it with FZ clear and reads +0 with FZ set.
+/* Two sums with a subnormal partial sum and an infinite sum with a subnormal neg_gamma, through the entry, held per
+ * leg. The Helium leg reads a subnormal partial sum or neg_gamma as +0 whatever FPSCR.FZ holds; the scalar leg keeps
+ * it with FZ clear and reads +0 with FZ set.
  *
  *   one feature, reference 0x1p-65f, input 0, neg_gamma -0x1p127f: the sum is 2^-130, subnormal. Kept, the argument
  *   is -0.125 and the result exp(-0.125), 0x3f61eb51; read as +0, the argument is -0 and the result 1, 0x3f800000.
  *
  *   two features, references 0x1p-65f and 0x1p-63f, input 0, the same neg_gamma: the partial sum after the first
  *   feature is 2^-130 and the sum is normal. Kept, the sum is 2^-126 + 2^-130 and the result exp(-2.125),
- *   0x3df49946; read as +0, the sum is 2^-126 and the result exp(-2), 0x3e0a9555. */
+ *   0x3df49946; read as +0, the sum is 2^-126 and the result exp(-2), 0x3e0a9555.
+ *
+ *   one feature, reference 0x1p100f, input 0, neg_gamma -0x1p-130f: the square overflows and the sum is +inf. Kept,
+ *   the argument is -inf and the result +0, 0x00000000; read as +0, the argument is 0 * inf, a NaN: on the Helium
+ *   leg the arithmetic's default NaN, 0x7fc00000, held as a word, and on a flushing scalar leg any NaN (the entry
+ *   leaves its payload unspecified there). */
 static void rk_subnormal_sums(void)
 {
     static const float32_t input[2] = {0.0f, 0.0f};
     static const float32_t one[1] = {0x1p-65f};
     static const float32_t two[2] = {0x1p-65f, 0x1p-63f};
+    static const float32_t overflowing[1] = {0x1p100f};
     const int kept = !RK_HELIUM && rk_scalar_keeps_subnormal();
     float32_t out[1];
 
@@ -667,6 +676,15 @@ static void rk_subnormal_sums(void)
     out[0] = 0.0f;
     TEST_ASSERT_EQUAL_INT(ARM_CMSIS_NN_SUCCESS, arm_nn_rbf_kernel_f32(input, two, 1, 2, -0x1p127f, out));
     TEST_ASSERT_EQUAL_HEX32(kept ? UINT32_C(0x3df49946) : UINT32_C(0x3e0a9555), rk_bits(out[0]));
+
+    out[0] = 0.0f;
+    TEST_ASSERT_EQUAL_INT(ARM_CMSIS_NN_SUCCESS, arm_nn_rbf_kernel_f32(input, overflowing, 1, 1, -0x1p-130f, out));
+    if (kept)
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x00000000), rk_bits(out[0]));
+    else if (RK_HELIUM)
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x7fc00000), rk_bits(out[0]));
+    else
+        TEST_ASSERT_TRUE(rk_is_nan(rk_bits(out[0])));
 }
 
 /* ---- Special values ---- */
