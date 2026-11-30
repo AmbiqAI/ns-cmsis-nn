@@ -6,12 +6,12 @@
  */
 #pragma once
 
-/* The float32 tree walk as it was at 38c6b99e (Source/BasicMathFunctions/arm_nn_tree_walk_f32.c,
- * lines 34-112), tree_walk_one renamed twp_walk_one and the entry renamed twp_tree_walk_f32 and made
- * static, copied so that no later change to the library reaches it. It is compiled only by this
- * suite, as the reference the differential cases hold arm_nn_tree_walk_f32 to: status and every
- * leaf written. It reads its features with the C library's memcpy, so it is included before the
- * suite's counted copy of the library source. */
+/* A second implementation of the float32 tree walk: an earlier version of arm_nn_tree_walk_f32,
+ * written while the entry was developed on this branch and never on main, in which the walk of one
+ * tree (twp_walk_one) reads the counts through the table pointer where the entry's walk takes them
+ * by value. The walk is named twp_walk_one and the entry twp_tree_walk_f32, made static. It is
+ * compiled only by this suite, as the body the differential cases hold arm_nn_tree_walk_f32 to:
+ * status and every leaf written. */
 
 #include "arm_nnfunctions.h"
 #include <stddef.h>

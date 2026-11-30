@@ -5,7 +5,7 @@
  * See LICENSE (root) or LICENSES/LicenseRef-Ambiq-Apollo-SDK.txt for the full text.
  */
 
-/* arm_nn_tree_walk_values_f32 against the body it had at 61293a84 (tree_walk_values_previous.h), on every vector of
+/* arm_nn_tree_walk_values_f32 against a second implementation (tree_walk_values_previous.h), on every vector of
  * its own suite and on further randomised tables.
  *
  * The entry's suite is compiled here unchanged, with every call it makes to the entry routed through tvd_entry. That

@@ -6,7 +6,7 @@
  */
 #pragma once
 
-/* The differential cases: arm_nn_tree_walk_f32 against the body it had (tree_walk_previous.h), on
+/* The differential cases: arm_nn_tree_walk_f32 against a second implementation (tree_walk_previous.h), on
  * the same row and table, each writing into its own guarded leaf buffer. A case differs when the
  * statuses differ, when any byte of the two leaf buffers differs (guards included, so a write the
  * other body did not make is a difference), or when the row or the table changed. The tables are
@@ -16,10 +16,7 @@
  * rows finite, with a NaN of each kind (quiet and signalling, both signs), each infinity and each
  * zero in each feature in turn. The refusals start from good tables and change one thing: each
  * pointer, each count either side of its range, a root at tree 0 and at a later tree, a feature,
- * a child or a leaf out of range at a split on the path, and a cycle.
- *
- * This file must not include Internal/arm_nn_tree_walk_flt.h: the suite compiles a counted copy of
- * the library source after it, and that copy has to be the one to see the walk's body first. */
+ * a child or a leaf out of range at a split on the path, and a cycle. */
 
 #include "tree_walk_previous.h"
 #include <stdio.h>

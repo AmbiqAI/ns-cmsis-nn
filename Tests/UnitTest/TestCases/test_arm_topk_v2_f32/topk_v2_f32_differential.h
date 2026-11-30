@@ -6,7 +6,7 @@
  */
 #pragma once
 
-/* The differential cases: arm_topk_v2_f32 against the body it replaced
+/* The differential cases: arm_topk_v2_f32 against a second implementation
  * (topk_v2_f32_previous.h) on the same input, each writing into its own guarded buffers.
  * A case differs when the statuses differ, when any byte of the two value buffers or the
  * two index buffers differs (guards included), when a guard of the entry's buffers moved,

@@ -5,7 +5,7 @@
  * See LICENSE (root) or LICENSES/LicenseRef-Ambiq-Apollo-SDK.txt for the full text.
  */
 
-/* arm_nn_tree_walk_mean_argmax_f32 against the body it had at 61293a84 (tree_mean_argmax_previous.h), on every vector
+/* arm_nn_tree_walk_mean_argmax_f32 against a second implementation (tree_mean_argmax_previous.h), on every vector
  * of its own suite and on further randomised tables.
  *
  * The entry's suite is compiled here unchanged, with every call it makes to the entry routed through tmd_entry. That

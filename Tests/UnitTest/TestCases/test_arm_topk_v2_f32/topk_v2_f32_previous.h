@@ -6,10 +6,13 @@
  */
 #pragma once
 
-/* The TOPK_V2 body as it was at 98505c5e (Include/Internal/arm_nn_topk_flt.h, with the rank
- * key of Include/Internal/arm_nn_arg_extrema_flt.h), every helper renamed and copied so that
- * no later change to the library reaches it. It is compiled only by this suite, as the
- * reference the differential cases hold the entry to: values, indices and status. */
+/* A second implementation of TOPK_V2: an earlier, scalar version of the body of
+ * Include/Internal/arm_nn_topk_flt.h, written while the entry was developed on this branch and
+ * never on main, with its own copy of the rank key of Include/Internal/arm_nn_arg_extrema_flt.h,
+ * its helpers with the prefix tp_. It inserts the elements of a line one at a time in index
+ * order, with no test of four candidates at once, and reads the storage at a width of two or four
+ * bytes. It is compiled only by this suite, as the body the differential cases hold the entry to:
+ * values, indices and status. */
 
 #include <arm_nnfunctions.h>
 #include <limits.h>

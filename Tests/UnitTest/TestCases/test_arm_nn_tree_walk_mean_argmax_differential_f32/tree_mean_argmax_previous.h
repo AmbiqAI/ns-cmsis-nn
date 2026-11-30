@@ -6,14 +6,12 @@
  */
 #pragma once
 
-/* arm_nn_tree_walk_mean_argmax_f32 as it was at 61293a84, with every helper it called, copied so that no later change
- * to the library reaches it: from Include/Internal/arm_nn_tree_walk_flt.h, arm_nn_tree_walk_one_f32 (lines 33-81) and
- * arm_nn_tree_table_check_f32 (lines 85-99); from Include/Internal/arm_nn_arg_extrema_flt.h, the 32-bit alias type
- * (line 24), arm_nn_arg_key (lines 34-42) and arm_nn_arg_line_32 (lines 50-65); and from
- * Source/BasicMathFunctions/arm_nn_tree_walk_mean_argmax_f32.c, arm_nn_tree_reach_f32 (lines 28-41) and the entry
- * (lines 44-105). Each is renamed with the prefix tpm_ and the entry made static and noinline, so that, as the entry
- * is, it is compiled as a function of its own and not into the cases that call it; nothing else changed. It is compiled
- * only by this suite, as the body the differential cases hold the entry to, word for word. */
+/* A second implementation of arm_nn_tree_walk_mean_argmax_f32: an earlier version of the entry, written while it was
+ * developed on this branch and never on main, before its body moved into Include/Internal/arm_nn_tree_walk_flt.h. It
+ * carries its own copies of every helper it calls (the walk of one tree, the table check, the root check, and the
+ * 32-bit alias type, key and first-maximum line of the arg reductions), each with the prefix tpm_, and the entry is
+ * static and noinline, so that, as the entry is, it is compiled as a function of its own and not into the cases that
+ * call it. It is compiled only by this suite, as the body the differential cases hold the entry to, word for word. */
 
 #include "arm_nnfunctions.h"
 #include <stdbool.h>
