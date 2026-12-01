@@ -324,7 +324,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install the package and test dependencies
-        run: python -m pip install pytest==8.4.2 pyyaml==6.0.3 ./python
+        run: python -m pip install pytest==8.4.2 pyyaml==6.0.3 setuptools==80.9.0 ./python
 
       # The build-target probe runs the consumer's cross compiler on the host,
       # so it is tested on both host OSes with the release toolchain.
@@ -337,6 +337,8 @@ jobs:
         env:
           # A missing cross compiler fails the build-target tests instead of skipping them.
           NS_CMSIS_NN_REQUIRE_CROSS: "1"
+          # The planner builds with -Werror here; a consumer's build does not.
+          NS_CMSIS_NN_PLAN_WERROR: "1"
         run: >-
           python -m pytest -q python/tests scripts/tests/test_planner.py
           scripts/tests/test_dispatch_selectors.py

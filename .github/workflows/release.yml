@@ -1020,6 +1020,67 @@ jobs:
       source_ref: ${{ needs.release-please.outputs.commit_sha }}
     secrets: inherit
 
+  build-contracts-wheels:
+    if: ${{ needs.release-please.outputs.assets_enabled == 'true' }}
+    needs: release-please
+    uses: ./.github/workflows/wheels.yml
+    with:
+      ref: ${{ needs.release-please.outputs.commit_sha }}
+
+  publish-contracts-wheels:
+    # The ns-cmsis-nn-contracts wheels go to PyPI so heliaAOT can pin
+    # ns-cmsis-nn-contracts==<release> (RFC #829, decision 2). Off until the
+    # repository variable PYPI_PUBLISH is 'true': the project must first be
+    # registered on PyPI with this workflow and the `pypi` environment as its
+    # trusted publisher, and LicenseRef-Ambiq-Apollo-SDK must be confirmed to
+    # allow redistribution there. Not part of the GitHub Release asset
+    # contract (ci/release-assets.json), so release-verify does not judge it.
+    # skip-existing makes a recovery run idempotent: PyPI never accepts a
+    # file twice.
+    if: ${{ vars.PYPI_PUBLISH == 'true' && needs.build-contracts-wheels.result == 'success' }}
+    needs: [release-please, build-contracts-wheels]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/ns-cmsis-nn-contracts/
+    permissions:
+      id-token: write
+    steps:
+      - name: Download the wheels
+        uses: actions/download-artifact@v8
+        with:
+          path: ./dist
+          pattern: contracts-wheel-*
+          merge-multiple: true
+
+      - name: Check the wheel set
+        env:
+          VERSION: ${{ needs.release-please.outputs.version }}
+        run: |
+          set -euo pipefail
+          ls -l ./dist
+          prefix="ns_cmsis_nn_contracts-${VERSION}-py3-none-"
+          # One wheel per platform the wheels workflow builds, and nothing else.
+          for platform in '*manylinux*_x86_64' '*manylinux*_aarch64' 'macosx_*_universal2' 'win_amd64'; do
+            count=$(find ./dist -maxdepth 1 -name "${prefix}${platform}.whl" | wc -l)
+            if (( count != 1 )); then
+              echo "::error title=Contracts wheels::expected one ${prefix}${platform}.whl, found ${count}" >&2
+              exit 1
+            fi
+          done
+          total=$(find ./dist -maxdepth 1 -type f | wc -l)
+          if (( total != 4 )); then
+            echo "::error title=Contracts wheels::expected 4 files in dist, found ${total}" >&2
+            exit 1
+          fi
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@v1.14.3
+        with:
+          packages-dir: ./dist
+          skip-existing: true
+
   release-unit-tests:
     if: ${{ needs.release-please.outputs.assets_enabled == 'true' && needs.release-please.outputs.recovery_mode != 'true' }}
     needs:

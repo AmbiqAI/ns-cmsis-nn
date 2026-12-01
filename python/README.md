@@ -14,7 +14,8 @@ neither keeps its own port of the library's dispatch, sizing or weight preparati
   evaluates one manifest buffer's size query for the target; a routed plan's `route_value` is what the wrapper's
   `arm_nn_*_select()` returns on the target and `route_name` its `arm_nn_dispatch.h` constant (`route_enums(root)`); `vector_sum_s8` and
   `pack_fully_connected_per_channel_packed_s8` run the library's own preparation code.
-- `open_planner(root, toolchain)`: all three, bound together.
+- `open_planner(root, toolchain)`: all three, bound together. Without `root` it is the release the installed wheel
+  carries (`bundled_root()`), with the planner prebuilt: no checkout, no git URL and no host compiler.
 - `probe_compiler(root, cc, flags)`: the `BuildTarget` (planner `Target`, toolchain, manifest feature tokens, library
   stamp) that a cross compiler with the firmware's exact flags builds, read by preprocessing
   `Include/arm_nn_build_target.h` instead of from a CPU table. `unmet(implementation, build.features)` lists the
@@ -27,14 +28,30 @@ neither keeps its own port of the library's dispatch, sizing or weight preparati
 Every inconsistency raises (`ContractError`, `PlannerError`, `PlanRefused`, `BuildTargetError`); nothing falls back
 to a default.
 
+The package version is the ns-cmsis-nn release (the manifest's `library_version`). Each release publishes
+`py3-none` wheels to PyPI for Linux (x86-64, arm64), macOS (universal2) and Windows (x86-64); each carries
+`Include/`, both exports and the planner for both toolchains, and `open_planner()` refuses a bundle whose version
+differs from the installed distribution's:
+
+```
+pip install ns-cmsis-nn-contracts==<release>
+```
+
+From a checkout (development, CI) the package stays pure Python and builds the planner on first use with the host C
+compiler, cached per user. Warnings stop that build only with `NS_CMSIS_NN_PLAN_WERROR=1`, which CI sets:
+
 ```
 pip install "ns-cmsis-nn-contracts @ git+https://github.com/AmbiqAI/ns-cmsis-nn@<sha>#subdirectory=python"
 ```
 
-```python
-from ns_cmsis_nn_contracts import Target, open_planner, probe_compiler, render_guard, unmet
+`NS_CMSIS_NN_CONTRACTS_BUNDLE=1` makes a build write the bundle (`.github/workflows/wheels.yml` builds the release
+wheels with cibuildwheel).
 
-planner = open_planner(cmsis_nn_root, "gcc")
+```python
+from ns_cmsis_nn_contracts import Target, bundled_root, open_planner, probe_compiler, render_guard, unmet
+
+planner = open_planner()  # the wheel's release; open_planner(cmsis_nn_root, "gcc") plans from a checkout
+cmsis_nn_root = bundled_root()  # the release headers the probe reads
 plan = planner.depthwise_conv_wrapper_s8(Target("mve"), input_dims=(1, 8, 8, 16), filter_dims=(1, 3, 3, 16),
                                          output_dims=(1, 8, 8, 16), ch_mult=1, padding=(1, 1))
 plan.implementation.id, plan.ctx_bytes
@@ -46,5 +63,6 @@ assert not unmet(picked, build.features)
 model_c_prelude = render_guard(target, build.toolchain, [picked])
 ```
 
-Tests: `python -m pytest python/tests` (needs a host C compiler) and `scripts/tests/test_build_target_cross.py` (needs
+Tests: `python -m pytest python/tests` (needs a host C compiler; `tests/test_installed_wheel.py` runs against an
+installed wheel, and `NS_CMSIS_NN_REQUIRE_BUNDLE=1` turns its skip into a failure) and `scripts/tests/test_build_target_cross.py` (needs
 arm-none-eabi-gcc; `NS_CMSIS_NN_REQUIRE_CROSS=1` turns its skip into a failure).
