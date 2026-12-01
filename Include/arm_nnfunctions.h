@@ -40,6 +40,24 @@
 /** Exact-rational INT8 bilinear resize direct entries are available. */
 #define ARM_NN_HAS_RESIZE_BILINEAR_S8 1
 
+/** Boolean casts to INT32 and enabled FP32, and direct true-count reduction. */
+#define ARM_NN_HAS_BOOL_CAST 1
+
+/** Direct paired FP32 sine and cosine entry is available. */
+#define ARM_NN_HAS_SINCOS_F32 1
+
+/** Direct paired FP16 sine and cosine entry is available. */
+#define ARM_NN_HAS_SINCOS_F16 1
+
+/* Direct row-wise FP32 L2 normalization. */
+#define ARM_NN_HAS_L2_NORMALIZATION_F32 1
+
+/** FP32 ordered GREATER with NHWC broadcasting and bit-preserving strided SELECT_V2. */
+#define ARM_NN_HAS_PREDICATES_F32 1
+
+/** Bilinear resize with exact grid indexing and interpolation in the enabled tensor precision. */
+#define ARM_NN_HAS_RESIZE_BILINEAR_FLOAT 1
+
 /** arm_dequantize_f16_bits_f32 keeps a NaN's sign and payload on the MVE vector path too (#871). */
 #define ARM_NN_HAS_DEQUANTIZE_F16_NAN_PAYLOAD 1
 
@@ -4927,6 +4945,28 @@ arm_cmsis_nn_status arm_logical_or_bool(const bool *input_1,
                                         const cmsis_nn_dims *input_2_dims,
                                         bool *output,
                                         const cmsis_nn_dims *output_dims);
+
+/**
+ * @ingroup Comparison
+ * @brief Convert a contiguous Boolean mask to INT32 zero or one.
+ * @param[in] input Contiguous valid C bool objects (one-byte 0/1 on Arm).
+ * @param[out] output Contiguous result with count elements, disjoint from the input.
+ * @param[in] count Positive number of elements, at most INT32_MAX / 4.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for null pointers or invalid count.
+ * @note No caller scratch is required.
+ */
+arm_cmsis_nn_status arm_nn_cast_bool_s32(const bool *input, int32_t *output, int32_t count);
+
+/**
+ * @ingroup Comparison
+ * @brief Count the true values in a contiguous Boolean tensor.
+ * @param[in] input Contiguous valid C bool objects (one-byte 0/1 on Arm).
+ * @param[out] output One INT32 result, disjoint from the input.
+ * @param[in] count Positive number of Boolean elements.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for null pointers or invalid count.
+ * @note No caller scratch is required.
+ */
+arm_cmsis_nn_status arm_nn_count_true(const bool *input, int32_t *output, int32_t count);
 
 /**
  * @brief Boolean NOT over a contiguous tensor of any rank.
