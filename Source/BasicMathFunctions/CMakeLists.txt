@@ -35,12 +35,14 @@ if (ARM_NN_ENABLE_F32)
                       arm_maximum_f32.c
                       arm_argmin_f32.c
                       arm_argmax_f32.c
+                      arm_nn_l2_normalization_f32.c
                       arm_nn_mean_f32.c
                       arm_reduce_max_f32.c
                       arm_reduce_min_f32.c
                       arm_reduce_max_tflite_f32.c
                       arm_reduce_min_tflite_f32.c
                       arm_reduce_sum_f32.c
+                      arm_nn_sincos_f32.c
                       arm_nn_sqrt_f32.c
                       arm_rsqrt_f32.c)
 endif()
@@ -68,6 +70,7 @@ if (ARM_NN_ENABLE_F16)
                       arm_reduce_max_tflite_f16.c
                       arm_reduce_min_tflite_f16.c
                       arm_reduce_sum_f16.c
+                      arm_nn_sincos_f16.c
                       arm_nn_sqrt_f16.c
                       arm_rsqrt_f16.c)
 endif()

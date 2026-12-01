@@ -44,6 +44,86 @@ extern "C" {
 #if ARM_NN_ENABLE_F32
 
 /**
+ * @ingroup groupElementwise
+ * @brief Compute both sine and cosine of each FP32 angle in radians.
+ * @param[in] input Contiguous FP32 angles. May exactly alias either output.
+ * @param[out] sine Sine values, one per input angle.
+ * @param[out] cosine Cosine values, one per input angle. Output ranges must be disjoint.
+ * @param[in] block_size Positive element count. Each array's byte size must fit INT32_MAX.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for null pointers, identical outputs or invalid count.
+ * @note Partial overlaps are unsupported. No caller scratch is required. Signed zero is preserved for sine,
+ * and its cosine is one. Nonfinite angles produce two quiet NaNs. Large finite angles use platform libm.
+ */
+arm_cmsis_nn_status arm_nn_sincos_f32(const float32_t *input, float32_t *sine, float32_t *cosine, int32_t block_size);
+
+/**
+ * @ingroup Reduction
+ * @brief Normalize each contiguous FP32 row across its final dimension (LiteRT L2_NORMALIZATION).
+ * @param[in] input Row-major input values.
+ * @param[in] num_rows Positive number of rows.
+ * @param[in] row_size Positive number of elements per row. Total tensor bytes must fit INT32_MAX.
+ * @param[out] output Result of the same size. Exact in-place operation or disjoint buffers are supported.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for invalid pointers or geometry.
+ * @note The denominator is max(sqrt(sum(x*x)), 1e-6f). Accumulation and scaling use FP32;
+ * reduction order and reciprocal multiplication can affect rounding. For a one-element row whose
+ * magnitude is in [1e-6f, 2^64), the normalized result is exactly +1 or -1.
+ * A NaN makes the entire row
+ * NaN. An infinite norm produces signed zeros for finite inputs and NaNs for infinite inputs.
+ * Near overflow, products and additions are rounded separately in input order, as in the
+ * unfused LiteRT reference. A fused reference can classify a boundary row differently.
+ * Subnormal arithmetic depends on the target floating-point mode. No scratch is required.
+ */
+arm_cmsis_nn_status
+arm_nn_l2_normalization_f32(const float32_t *input, int32_t num_rows, int32_t row_size, float32_t *output);
+
+/**
+ * @ingroup Comparison
+ * @brief Convert a contiguous Boolean mask to binary32 +0.0 or +1.0.
+ * @param[in] input Contiguous valid C bool objects (one-byte 0/1 on Arm).
+ * @param[out] output Contiguous result with count elements, disjoint from the input.
+ * @param[in] count Positive number of elements, at most INT32_MAX / 4.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for null pointers or invalid count.
+ * @note No caller scratch is required.
+ */
+arm_cmsis_nn_status arm_nn_cast_bool_f32(const bool *input, float32_t *output, int32_t count);
+
+/**
+ * @ingroup Comparison
+ * @brief Ordered IEEE binary32 greater-than comparison with NHWC singleton broadcasting.
+ * @param[in] input_1 First operand.
+ * @param[in] input_1_dims Positive NHWC shape of the first operand.
+ * @param[in] input_2 Second operand.
+ * @param[in] input_2_dims Positive NHWC shape of the second operand.
+ * @param[out] output Contiguous Boolean mask, disjoint from both input tensors and all three dimension structures.
+ * @param[in] output_dims Exact broadcast shape. Its element count must fit INT32_MAX / 4.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR.
+ * @note NaNs compare false, both zero signs compare equal, and subnormal inputs retain their order. No scratch.
+ */
+arm_cmsis_nn_status arm_greater_f32(const float32_t *input_1,
+                                    const cmsis_nn_dims *input_1_dims,
+                                    const float32_t *input_2,
+                                    const cmsis_nn_dims *input_2_dims,
+                                    bool *output,
+                                    const cmsis_nn_dims *output_dims);
+
+/**
+ * @ingroup Select
+ * @brief Copy selected FP32 storage bits, preserving signed zero, subnormals and NaN payloads.
+ * @param[in] condition Boolean mask.
+ * @param[in] x Payload selected when the mask is true.
+ * @param[in] y Payload selected when the mask is false.
+ * @param[in] params Rank 1..8, positive output extents and nonnegative element strides. Zero strides broadcast.
+ * @param[out] output Contiguous result disjoint from the condition, payloads, params, shape and stride arrays.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR.
+ * @note Output and addressed input byte counts must fit INT32_MAX. Caller provides the addressed storage. No scratch.
+ */
+arm_cmsis_nn_status arm_select_v2_f32(const bool *condition,
+                                      const float32_t *x,
+                                      const float32_t *y,
+                                      const cmsis_nn_select_v2_params *params,
+                                      float32_t *output);
+
+/**
  * @addtogroup NNConv
  * @{
  */
@@ -2005,6 +2085,26 @@ void arm_reshape_f32(const float32_t *input, float32_t *output, uint32_t total_s
  */
 
 /**
+ * @ingroup Reshape
+ * @brief Bilinear resize of a float32 NHWC tensor with FP32 interpolation.
+ * @param[in] resize_params Default, aligned-corners or half-pixel coordinates. The two flags are mutually exclusive.
+ * @param[in] input_dims Positive input N,H,W,C. Total byte count must fit INT32_MAX.
+ * @param[in] input_data Input tensor, disjoint from output_data.
+ * @param[in] output_dims Positive output N,H,W,C with matching N and C. Total byte count must fit INT32_MAX.
+ * @param[out] output_data Contiguous output tensor. Caller provides the declared capacity.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for invalid pointers, shapes or options.
+ * @note Samples are clamped at the image boundary. Exact sample locations and identity resizes copy storage bits.
+ *       Finite inputs use FP32 weights and accumulation. Outputs saturate at the finite FP32 limits.
+ *       Rounding, contraction and subnormal handling depend on the build and target.
+ *       Exceptional values in interpolated samples have no bitwise guarantee. No scratch buffer or heap allocation.
+ */
+arm_cmsis_nn_status arm_resize_bilinear_f32(const cmsis_nn_resize_params *resize_params,
+                                            const cmsis_nn_dims *input_dims,
+                                            const float32_t *input_data,
+                                            const cmsis_nn_dims *output_dims,
+                                            float32_t *output_data);
+
+/**
  * @brief Scratch size in bytes for arm_resize_nearest_neighbor_f32() / arm_resize_nearest_neighbor_f16().
  *
  * The kernels precompute one int32_t input index per output row and per output column, so the requirement is
@@ -2849,6 +2949,20 @@ arm_cmsis_nn_status arm_gather_nd_f32(const float32_t *params_data,
  * rejected at compile time (arm_nn_math_types_flt.h); GCC builds for cores
  * without FP16 arithmetic need -mfp16-format=ieee.
  */
+
+/**
+ * @ingroup groupElementwise
+ * @brief Compute both sine and cosine of each FP16 angle in radians.
+ * @param[in] input Contiguous FP16 angles. May exactly alias either output.
+ * @param[out] sine Sine values, one per input angle.
+ * @param[out] cosine Cosine values, one per input angle. Output ranges must be disjoint.
+ * @param[in] block_size Positive element count. Each array's byte size must fit INT32_MAX.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for null pointers, identical outputs or invalid count.
+ * @note Partial overlaps are unsupported. No caller scratch is required. Signed zero is preserved for sine,
+ * and its cosine is one. Nonfinite angles produce two quiet NaNs. For finite inputs under round-to-nearest,
+ * each output is within one binary16 ULP of the corresponding exact function rounded to binary16.
+ */
+arm_cmsis_nn_status arm_nn_sincos_f16(const float16_t *input, float16_t *sine, float16_t *cosine, int32_t block_size);
 
 /**
  * @addtogroup NNConv
@@ -4833,6 +4947,27 @@ void arm_reshape_f16(const float16_t *input, float16_t *output, uint32_t total_s
  * @addtogroup Reshape
  * @{
  */
+
+/**
+ * @ingroup Reshape
+ * @brief Bilinear resize of a float16 NHWC tensor.
+ * @param[in] resize_params Default, aligned-corners or half-pixel coordinates. The flags are mutually exclusive.
+ * @param[in] input_dims Positive input N,H,W,C. Total byte count must fit INT32_MAX.
+ * @param[in] input_data Input tensor, disjoint from output_data.
+ * @param[in] output_dims Positive output N,H,W,C with matching N and C. Total byte count must fit INT32_MAX.
+ * @param[out] output_data Contiguous output tensor. Caller provides the declared capacity.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR for invalid pointers, shapes or options.
+ * @note Integer grid steps identify exact samples. Fractional coordinates and weights use FP32. The four weights are
+ *       rounded to FP16 and applied
+ *       with FP16 accumulation. Interpolation of finite inputs saturates at the finite binary16 limits.
+ *       Contraction and subnormal handling depend on the build and target. Identity resizes and exact
+ *       sample locations copy storage bits. No scratch buffer or heap allocation.
+ */
+arm_cmsis_nn_status arm_resize_bilinear_f16(const cmsis_nn_resize_params *resize_params,
+                                            const cmsis_nn_dims *input_dims,
+                                            const float16_t *input_data,
+                                            const cmsis_nn_dims *output_dims,
+                                            float16_t *output_data);
 
 /**
  * @copydoc arm_resize_nearest_neighbor_f32_get_buffer_size
