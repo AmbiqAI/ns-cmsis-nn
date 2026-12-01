@@ -92,6 +92,7 @@
         <file category="header" name="Include/Internal/arm_nn_compare_s32.h"/>
         <file category="header" name="Include/Internal/arm_nn_dispatch.h"/>
         <file category="header" name="Include/Internal/arm_nn_div_flt.h"/>
+        <file category="header" name="Include/Internal/arm_nn_exp_flt.h"/>
         <file category="header" name="Include/Internal/arm_nn_logical_common.h"/>
         <file category="header" name="Include/Internal/arm_nn_reduce_bool.h"/>
         <file category="header" name="Include/Internal/arm_nn_reduce_extrema_flt.h"/>
@@ -101,6 +102,9 @@
         <file category="header" name="Include/Internal/arm_nn_s4_decode.h"/>
         <file category="header" name="Include/Internal/arm_nn_select_word.h"/>
         <file category="header" name="Include/Internal/arm_nn_sqrt_flt.h"/>
+        <file category="header" name="Include/Internal/arm_nn_rbf_kernel_flt.h"/>
+        <file category="header" name="Include/Internal/arm_nn_topk_flt.h"/>
+        <file category="header" name="Include/Internal/arm_nn_tree_walk_flt.h"/>
         <file category="header" name="Include/Internal/arm_minmax_f16_common.h"/>
         <file category="header" name="Include/Internal/arm_minmax_f32_common.h"/>
         <file category="header" name="Include/Internal/arm_resize_nearest_neighbor_common.h"/>
@@ -210,6 +214,7 @@
         <file category="source" name="Source/BasicMathFunctions/arm_mul_scalar_s8.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_abs_f16.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_abs_f32.c"/>
+        <file category="source" name="Source/BasicMathFunctions/arm_nn_exp_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_fill_f16.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_fill_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_l2_normalization_f32.c"/>
@@ -221,6 +226,10 @@
         <file category="source" name="Source/BasicMathFunctions/arm_nn_sincos_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_sqrt_f16.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_nn_sqrt_f32.c"/>
+        <file category="source" name="Source/BasicMathFunctions/arm_nn_rbf_kernel_f32.c"/>
+        <file category="source" name="Source/BasicMathFunctions/arm_nn_tree_walk_f32.c"/>
+        <file category="source" name="Source/BasicMathFunctions/arm_nn_tree_walk_mean_argmax_f32.c"/>
+        <file category="source" name="Source/BasicMathFunctions/arm_nn_tree_walk_values_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_reduce_max_f16.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_reduce_max_f32.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_reduce_max_s16.c"/>
@@ -249,6 +258,7 @@
         <file category="source" name="Source/BasicMathFunctions/arm_sub_s8.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_sub_scalar_s16.c"/>
         <file category="source" name="Source/BasicMathFunctions/arm_sub_scalar_s8.c"/>
+        <file category="source" name="Source/BasicMathFunctions/arm_topk_v2_f32.c"/>
         <file category="source" name="Source/ComparisonFunctions/arm_comparison_s16.c"/>
         <file category="source" name="Source/ComparisonFunctions/arm_comparison_s8.c"/>
         <file category="source" name="Source/ComparisonFunctions/arm_equal_bool.c"/>
@@ -555,6 +565,13 @@
         <file category="header" name="Include/Internal/arm_nn_compiler.h"/>
         <file category="header" name="Include/Internal/arm_nn_config.h"/>
         <file category="header" name="Include/Internal/arm_nn_vcvt_f16.h"/>
+        <!-- The inline bodies the capability macros of arm_nnfunctions.h advertise, the headers they include, and
+             arm_nn_activation_flt.h, which the documentation of arm_nnfunctions_flt.h cites. -->
+        <file category="header" name="Include/Internal/arm_nn_activation_flt.h"/>
+        <file category="header" name="Include/Internal/arm_nn_arg_extrema_flt.h"/>
+        <file category="header" name="Include/Internal/arm_nn_exp_flt.h"/>
+        <file category="header" name="Include/Internal/arm_nn_rbf_kernel_flt.h"/>
+        <file category="header" name="Include/Internal/arm_nn_tree_walk_flt.h"/>
 
         <file category="library" condition="ARMv6-M GCC"        name="lib/cortex-m0/libns-cmsis-nn.a"/>
         <file category="library" condition="ARMv6-M+ GCC"       name="lib/cortex-m0/libns-cmsis-nn.a"/>

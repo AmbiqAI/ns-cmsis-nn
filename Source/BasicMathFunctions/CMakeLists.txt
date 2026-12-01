@@ -44,6 +44,12 @@ if (ARM_NN_ENABLE_F32)
                       arm_reduce_sum_f32.c
                       arm_nn_sincos_f32.c
                       arm_nn_sqrt_f32.c
+                      arm_nn_exp_f32.c
+                      arm_nn_rbf_kernel_f32.c
+                      arm_nn_tree_walk_f32.c
+                      arm_nn_tree_walk_mean_argmax_f32.c
+                      arm_nn_tree_walk_values_f32.c
+                      arm_topk_v2_f32.c
                       arm_rsqrt_f32.c)
 endif()
 if (ARM_NN_ENABLE_F16)

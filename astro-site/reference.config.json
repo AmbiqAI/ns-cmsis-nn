@@ -44,6 +44,7 @@
         "^arm_minimum",
         "^arm_mul",
         "^arm_nn_abs",
+        "^arm_nn_exp",
         "^arm_nn_neg",
         "^arm_nn_sincos",
         "^arm_nn_sqrt",
@@ -73,8 +74,11 @@
         "^arm_nn_count_true$",
         "^arm_nn_l2_normalization_",
         "^arm_nn_mean",
+        "^arm_nn_rbf_kernel",
+        "^arm_nn_tree_walk",
         "^arm_not_equal",
         "^arm_reduce",
+        "^arm_topk_v2",
         "^arm_vector_sum",
         "^arm_where"
       ]
