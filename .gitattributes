@@ -1,0 +1,3 @@
+# The implementation manifest pins the signature export by the sha256 of its bytes, so the exports must check out
+# byte-identical everywhere: a CRLF checkout (core.autocrlf on Windows) breaks that binding.
+Tests/KernelContracts/*.json text eol=lf

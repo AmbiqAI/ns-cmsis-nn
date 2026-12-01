@@ -177,6 +177,12 @@ jobs:
     uses: ./.github/workflows/pack-dryrun.yml
     needs: gate
 
+  # The contracts package's release wheels, built and planned with on every
+  # platform they ship for, so a wheel break fails the PR that causes it.
+  contracts-wheels:
+    uses: ./.github/workflows/wheels.yml
+    needs: gate
+
   # The one context branch protection requires (#353). `if: always()` is
   # load-bearing: without it a failed dependency skips this job, and a
   # skipped required check counts as PASSING under rulesets -- the gate
@@ -207,6 +213,7 @@ jobs:
       - docs
       - release-contract
       - pack-dryrun
+      - contracts-wheels
     steps:
       # Must precede the summary step: that step reads a skipped dependency as
       # passing, so a draft (everything skipped) would otherwise report green.

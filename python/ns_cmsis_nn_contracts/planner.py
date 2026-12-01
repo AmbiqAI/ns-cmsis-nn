@@ -2,8 +2,9 @@
 """The host planner library (Planner/) built from a checkout and called through ctypes.
 
 ``build_planner`` compiles ``Planner/sources.txt`` with the host C compiler for one target toolchain and caches the
-shared library by the content of every input. ``Planner`` loads it, refuses a library whose ABI or toolchain is not
-the one asked for, and returns plans that name the manifest implementation they reach.
+shared library by the content of every input; a release wheel carries the libraries prebuilt (``bundle``).
+``Planner`` loads one, refuses a library whose ABI or toolchain is not the one asked for, and returns plans that name
+the manifest implementation they reach.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ ISAS = {"scalar": 0, "dsp": 1, "mve": 2}
 CTX_ROLES = {0: "none", 1: "scratch", 2: "kernel_sums"}
 STATUSES = {0: "ok", 1: "null", 2: "target", 3: "shape", 4: "range", 5: "unsupported"}
 INT32_MAX = 2**31 - 1
+WERROR_ENV = "NS_CMSIS_NN_PLAN_WERROR"
 
 
 class _Dims(ctypes.Structure):
@@ -250,24 +252,79 @@ def _prepare_cache_dir(cache: Path) -> None:
         raise PlannerError(f"planner cache {cache} is group or world writable; pass cache_dir")
 
 
-def build_planner(root: Path, toolchain: str = "gcc", cc: Optional[str] = None,
-                  cache_dir: Optional[Path] = None) -> Path:
-    """Build (or reuse) the planner library of the checkout ``root`` for ``toolchain``; return its path.
+def library_suffix() -> str:
+    """The host's shared library suffix."""
+    if sys.platform == "darwin":
+        return ".dylib"
+    return ".dll" if os.name == "nt" else ".so"
 
-    The cache key covers the compiler, the flags and the bytes of every source and header the build can read, so a
-    changed checkout never reuses a stale library. The library is written to a temporary name and renamed into place,
-    so concurrent builders end with one complete file.
-    """
+
+def _werror() -> bool:
+    """Warnings fail the build only where ``NS_CMSIS_NN_PLAN_WERROR=1`` (CI and the wheel build); on a consumer's
+    machine a newer compiler's new warning must not stop model generation."""
+    value = os.environ.get(WERROR_ENV, "")
+    if value not in ("", "0", "1"):
+        raise PlannerError(f"{WERROR_ENV}={value!r}; expected 0 or 1")
+    return value == "1"
+
+
+def _toolchain(toolchain: str) -> int:
     if toolchain not in TOOLCHAINS:
         raise ValueError(f"toolchain {toolchain!r} is not one of {sorted(TOOLCHAINS)}")
-    root = Path(root).resolve()
+    return TOOLCHAINS[toolchain]
+
+
+def _compile_inputs(root: Path, toolchain: str, cc: Optional[str],
+                    extra_flags: Sequence[str]) -> tuple[str, list[str], list[Path], list[Path]]:
     compiler = cc or os.environ.get("CC") or shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
     if compiler is None:
         raise PlannerError("no host C compiler found (set CC)")
     sources = _sources(root)
     includes = [root / "Include", root / "Planner" / "include", root / "Planner" / "src"]
-    flags = ["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC", "-shared",
-             f"-DARM_NN_TOOLCHAIN_ARMCLANG={TOOLCHAINS[toolchain]}", *[f"-I{i}" for i in includes]]
+    # MinGW exports every symbol of a DLL and links libgcc statically, so the library loads without its runtime.
+    linkage = ["-static-libgcc"] if os.name == "nt" else ["-fPIC"]
+    flags = ["-std=c11", "-O2", "-Wall", "-Wextra", *(["-Werror"] if _werror() else []), *linkage, "-shared",
+             *extra_flags, f"-DARM_NN_TOOLCHAIN_ARMCLANG={_toolchain(toolchain)}", *[f"-I{i}" for i in includes]]
+    return compiler, flags, sources, includes
+
+
+def _compile(compiler: str, flags: Sequence[str], sources: Sequence[Path], output: Path) -> None:
+    """Build to a temporary name and rename into place, so concurrent builders end with one complete file."""
+    handle, name = tempfile.mkstemp(prefix=output.name + ".", suffix=".tmp", dir=output.parent)
+    os.close(handle)
+    partial = Path(name)
+    try:
+        result = subprocess.run([compiler, *flags, *map(str, sources), "-o", str(partial)], capture_output=True,
+                                text=True)
+    except OSError as error:
+        partial.unlink(missing_ok=True)
+        raise PlannerError(f"host compiler {compiler!r} does not run ({error})") from None
+    if result.returncode != 0:
+        partial.unlink(missing_ok=True)
+        raise PlannerError(f"building the planner failed:\n{result.stderr.strip()}")
+    os.replace(partial, output)
+
+
+def compile_planner(root: Path, toolchain: str, output: Path, cc: Optional[str] = None,
+                    extra_flags: Sequence[str] = ()) -> Path:
+    """Compile the planner library of the checkout ``root`` for ``toolchain`` to ``output``, uncached (the wheel
+    build). ``extra_flags`` go to the compiler, e.g. a cross build's ``-arch`` list."""
+    compiler, flags, sources, _ = _compile_inputs(Path(root).resolve(), toolchain, cc, extra_flags)
+    output = Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    _compile(compiler, flags, sources, output)
+    return output
+
+
+def build_planner(root: Path, toolchain: str = "gcc", cc: Optional[str] = None,
+                  cache_dir: Optional[Path] = None) -> Path:
+    """Build (or reuse) the planner library of the checkout ``root`` for ``toolchain``; return its path.
+
+    The cache key covers the compiler, the flags and the bytes of every source and header the build can read, so a
+    changed checkout never reuses a stale library.
+    """
+    root = Path(root).resolve()
+    compiler, flags, sources, includes = _compile_inputs(root, toolchain, cc, ())
     digest = hashlib.sha256()
     try:
         version = subprocess.run([compiler, "--version"], capture_output=True, text=True, check=True).stdout
@@ -279,21 +336,11 @@ def build_planner(root: Path, toolchain: str = "gcc", cc: Optional[str] = None,
     for path in inputs:
         digest.update(str(path.relative_to(root)).encode())
         digest.update(path.read_bytes())
-    suffix = ".dylib" if sys.platform == "darwin" else ".so"
     cache = Path(cache_dir) if cache_dir else _default_cache_dir()
     _prepare_cache_dir(cache)
-    library = cache / f"libns_cmsis_nn_plan_{toolchain}_{digest.hexdigest()[:16]}{suffix}"
-    if library.is_file():
-        return library
-    handle, name = tempfile.mkstemp(prefix=library.name + ".", suffix=".tmp", dir=cache)
-    os.close(handle)
-    partial = Path(name)
-    result = subprocess.run([compiler, *flags, *map(str, sources), "-o", str(partial)], capture_output=True,
-                            text=True)
-    if result.returncode != 0:
-        partial.unlink(missing_ok=True)
-        raise PlannerError(f"building the planner failed:\n{result.stderr.strip()}")
-    os.replace(partial, library)
+    library = cache / f"libns_cmsis_nn_plan_{toolchain}_{digest.hexdigest()[:16]}{library_suffix()}"
+    if not library.is_file():
+        _compile(compiler, flags, sources, library)
     return library
 
 
