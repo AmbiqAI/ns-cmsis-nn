@@ -136,6 +136,17 @@ static arm_nn_plan_status check_dw_generic_limits(const cmsis_nn_dw_conv_params 
     return ARM_NN_PLAN_OK;
 }
 
+/* The DSP and MVE channelwise paths walk an axis in int32 from -pad, by stride per output and by dilation per tap, each
+   one step past its last; the DSP path forms out * stride before subtracting pad and in - base. */
+static int32_t
+dw_opt_axis_overflows(int32_t in, int32_t out, int32_t stride, int32_t pad, int32_t kernel, int32_t dilation)
+{
+    const int64_t last_product = ((int64_t)out - 1) * stride;
+    const int64_t taps = (int64_t)kernel * dilation;
+    return last_product > INT32_MAX || last_product + stride - pad > INT32_MAX || taps > INT32_MAX ||
+        last_product - pad + taps > INT32_MAX || (int64_t)in + pad > INT32_MAX;
+}
+
 /* arm_depthwise_conv_s8_opt()'s channelwise path: the DSP and MVE kernels compute batch 0 only and still return
    ARM_CMSIS_NN_SUCCESS (#903), and the DSP kernel counts channels and taps in uint16_t; the scalar build has no kernel
    of its own and runs arm_depthwise_conv_s8(), which loops over batches. */
@@ -149,17 +160,31 @@ static arm_nn_plan_status check_dw_opt_channelwise_limits(const arm_nn_plan_targ
     {
         return ARM_NN_PLAN_E_UNSUPPORTED;
     }
-    switch (target->isa)
+    if (target->isa == ARM_NN_PLAN_ISA_SCALAR)
     {
-    case ARM_NN_PLAN_ISA_MVE:
-        return ARM_NN_PLAN_OK;
-    case ARM_NN_PLAN_ISA_DSP:
-        return (input_dims->c > UINT16_MAX || (int64_t)filter_dims->w * filter_dims->h > UINT16_MAX)
-            ? ARM_NN_PLAN_E_RANGE
-            : ARM_NN_PLAN_OK;
-    default:
         return check_dw_generic_limits(dw_conv_params, input_dims, filter_dims, output_dims);
     }
+    if (dw_opt_axis_overflows(input_dims->w,
+                              output_dims->w,
+                              dw_conv_params->stride.w,
+                              dw_conv_params->padding.w,
+                              filter_dims->w,
+                              dw_conv_params->dilation.w) ||
+        dw_opt_axis_overflows(input_dims->h,
+                              output_dims->h,
+                              dw_conv_params->stride.h,
+                              dw_conv_params->padding.h,
+                              filter_dims->h,
+                              dw_conv_params->dilation.h))
+    {
+        return ARM_NN_PLAN_E_RANGE;
+    }
+    if (target->isa == ARM_NN_PLAN_ISA_DSP &&
+        (input_dims->c > UINT16_MAX || (int64_t)filter_dims->w * filter_dims->h > UINT16_MAX))
+    {
+        return ARM_NN_PLAN_E_RANGE;
+    }
+    return ARM_NN_PLAN_OK;
 }
 
 /* arm_depthwise_conv_to_conv_s8() runs arm_convolve_wrapper_s8() on the layer as a convolution of one input channel:

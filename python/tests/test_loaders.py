@@ -137,6 +137,8 @@ def first(d, impl_id="fully_connected_per_channel_packed_s8"):
     (lambda d: first(d)["buffers"][1].__setitem__("param", "no_such_param"), ContractError, "no parameter"),
     (lambda d: first(d)["buffers"][1].__setitem__("lifetime", "forever"), ContractError, "lifetime"),
     (lambda d: first(d)["buffers"][1].__setitem__("align", 0), ContractError, "align"),
+    (lambda d: first(d)["buffers"][1].__setitem__("optional", "false"), ContractError, "optional 'false'"),
+    (lambda d: first(d)["buffers"][1].__setitem__("optional", 0), ContractError, "is not a boolean"),
     (lambda d: first(d)["buffers"][1]["size_query"].__setitem__("symbol", "arm_nope"), ContractError,
      "not a public function"),
     (lambda d: first(d)["buffers"].append(dict(first(d)["buffers"][0])), ContractError, "duplicate buffer"),
