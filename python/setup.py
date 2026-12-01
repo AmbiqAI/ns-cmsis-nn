@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import sys
 from pathlib import Path
 
@@ -55,7 +56,10 @@ class BuildPy(build_py):
 
         # cibuildwheel's macOS cross and universal2 builds name their architectures in ARCHFLAGS.
         extra = shlex.split(os.environ.get("ARCHFLAGS", "")) if sys.platform == "darwin" else []
-        write_bundle(ROOT, Path(self.build_lib) / "ns_cmsis_nn_contracts" / "_bundle", extra_flags=extra)
+        dest = Path(self.build_lib) / "ns_cmsis_nn_contracts" / "_bundle"
+        # build_lib survives between builds, and a failed build leaves a partial bundle: always write it afresh.
+        shutil.rmtree(dest, ignore_errors=True)
+        write_bundle(ROOT, dest, extra_flags=extra)
 
 
 class BundledDistribution(Distribution):

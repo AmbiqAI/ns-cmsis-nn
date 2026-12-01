@@ -1021,7 +1021,10 @@ jobs:
     secrets: inherit
 
   build-contracts-wheels:
-    if: ${{ needs.release-please.outputs.assets_enabled == 'true' }}
+    # Not on a recovery run: a recovered tag may predate the bundled wheels,
+    # and the wheel job cannot build it. Re-run this job in the original
+    # release run instead.
+    if: ${{ needs.release-please.outputs.assets_enabled == 'true' && needs.release-please.outputs.recovery_mode != 'true' }}
     needs: release-please
     uses: ./.github/workflows/wheels.yml
     with:
@@ -1035,8 +1038,7 @@ jobs:
     # trusted publisher, and LicenseRef-Ambiq-Apollo-SDK must be confirmed to
     # allow redistribution there. Not part of the GitHub Release asset
     # contract (ci/release-assets.json), so release-verify does not judge it.
-    # skip-existing makes a recovery run idempotent: PyPI never accepts a
-    # file twice.
+    # skip-existing makes a re-run idempotent: PyPI never accepts a file twice.
     if: ${{ vars.PYPI_PUBLISH == 'true' && needs.build-contracts-wheels.result == 'success' }}
     needs: [release-please, build-contracts-wheels]
     runs-on: ubuntu-latest

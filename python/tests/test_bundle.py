@@ -257,3 +257,16 @@ def test_bundle_setting_is_validated(value):
 def test_loaders_read_the_bundle(written):
     implementations = load_implementations(written, load_signatures(written))
     Planner(written / bundle.LIBRARY_DIR / bundle.library_name("gcc"), "gcc", implementations)
+
+
+@needs_cc
+def test_bundled_build_can_be_repeated(tmp_path):
+    out = tmp_path / "build_lib"
+    stale = out / "ns_cmsis_nn_contracts" / "_bundle" / "stale"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("left by an earlier, failed build")
+    for _ in range(2):
+        result = setup_py("build_py", "--build-lib", str(out), env={"NS_CMSIS_NN_CONTRACTS_BUNDLE": "1"})
+        assert result.returncode == 0, result.stderr
+    assert not stale.exists()
+    assert json.loads((stale.parent / bundle.INDEX).read_text())["library_version"] == VERSION

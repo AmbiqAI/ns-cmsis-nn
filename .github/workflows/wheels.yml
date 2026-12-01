@@ -58,6 +58,8 @@ jobs:
         env:
           # One interpreter per platform: the wheel does not depend on the ABI.
           CIBW_BUILD: cp312-*
+          # glibc only: the release publishes one wheel per platform.
+          CIBW_SKIP: '*-musllinux_*'
           CIBW_ARCHS: ${{ matrix.archs }}
           # -Werror stays on here (and in the contracts_package job), never on
           # a consumer's machine.
