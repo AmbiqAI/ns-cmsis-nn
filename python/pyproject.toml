@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ns-cmsis-nn-contracts"
+# The ns-cmsis-nn release: setup.py reads library_version from Tests/KernelContracts/kernel_implementations.json.
+dynamic = ["version"]
+description = "Reader of an ns-cmsis-nn checkout's kernel contracts: signature export, implementation manifest and host planner"
+requires-python = ">=3.9"
+license = "LicenseRef-Ambiq-Apollo-SDK"
+dependencies = []
+
+[tool.setuptools]
+packages = ["ns_cmsis_nn_contracts"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

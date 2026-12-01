@@ -1,0 +1,85 @@
+# SPDX-FileCopyrightText: Copyright 2026 Ambiq <opensource@ambiq.com>
+# SPDX-License-Identifier: LicenseRef-Ambiq-Apollo-SDK
+
+# Release wheels of python/ns_cmsis_nn_contracts: each carries the headers, both
+# contract exports and the host planner prebuilt for both target toolchains, so
+# a consumer (heliaAOT, installed from PyPI) needs no checkout, no git URL and
+# no host compiler. The wheel is py3-none-<platform>: the planner is a plain
+# shared library loaded through ctypes, so one build per platform serves every
+# CPython 3. Each wheel is installed and planned with on its own platform before
+# upload. ci.yml calls this on every PR; release.yml calls it with the release
+# commit and publishes the artifacts.
+name: Contracts package wheels
+
+on:
+  # Invoked from ci.yml (under the single required gate, #353) and release.yml.
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to build; empty builds the triggering commit.
+        type: string
+        default: ''
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wheels:
+    name: Wheel (${{ matrix.os }}, ${{ matrix.archs }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, archs: x86_64 }
+          - { os: ubuntu-24.04-arm, archs: aarch64 }
+          - { os: macos-latest, archs: universal2 }
+          - { os: windows-latest, archs: AMD64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      # The planner DLL is built with MinGW GCC: it exports every symbol and
+      # links libgcc statically, so the DLL needs only KERNEL32 and msvcrt.
+      - name: Check the MinGW compiler
+        if: runner.os == 'Windows'
+        shell: bash
+        run: gcc --version
+
+      - name: Build and test the wheel
+        uses: pypa/cibuildwheel@v4.3.5
+        with:
+          package-dir: python
+          output-dir: wheelhouse
+        env:
+          # One interpreter per platform: the wheel does not depend on the ABI.
+          CIBW_BUILD: cp312-*
+          # glibc only: the release publishes one wheel per platform.
+          CIBW_SKIP: '*-musllinux_*'
+          CIBW_ARCHS: ${{ matrix.archs }}
+          # -Werror stays on here (and in the contracts_package job), never on
+          # a consumer's machine.
+          CIBW_ENVIRONMENT: >-
+            NS_CMSIS_NN_CONTRACTS_BUNDLE=1 NS_CMSIS_NN_PLAN_WERROR=1 NS_CMSIS_NN_REQUIRE_BUNDLE=1
+          CIBW_ENVIRONMENT_MACOS: >-
+            NS_CMSIS_NN_CONTRACTS_BUNDLE=1 NS_CMSIS_NN_PLAN_WERROR=1 NS_CMSIS_NN_REQUIRE_BUNDLE=1
+            MACOSX_DEPLOYMENT_TARGET=11.0
+          CIBW_ENVIRONMENT_WINDOWS: >-
+            NS_CMSIS_NN_CONTRACTS_BUNDLE=1 NS_CMSIS_NN_PLAN_WERROR=1 NS_CMSIS_NN_REQUIRE_BUNDLE=1 CC=gcc
+          # delvewheel repairs extension modules; the planner DLL has no
+          # dependency to vendor.
+          CIBW_REPAIR_WHEEL_COMMAND_WINDOWS: ''
+          CIBW_TEST_REQUIRES: pytest==8.4.2
+          CIBW_TEST_COMMAND: >-
+            python -m pytest -q -p no:cacheprovider {project}/python/tests/test_installed_wheel.py
+
+      - name: Upload the wheel
+        uses: actions/upload-artifact@v7
+        with:
+          name: contracts-wheel-${{ matrix.archs }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error
