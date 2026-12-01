@@ -3,6 +3,8 @@
 
 import hashlib
 import json
+import shutil
+import subprocess
 
 import pytest
 
@@ -171,3 +173,13 @@ def test_manifest_symbol_removed_from_signatures(tree):
     reseal(tree)
     with pytest.raises(ContractError, match="arm_fully_connected_per_channel_packed_s8_pack"):
         load_implementations(tree, load_signatures(tree))
+
+
+@pytest.mark.parametrize("name", ["kernel_contracts.json", "kernel_implementations.json"])
+def test_exports_check_out_with_lf_line_endings(name):
+    """The manifest pins the signature export by the sha256 of its bytes; core.autocrlf must not rewrite them."""
+    if shutil.which("git") is None or not (ROOT / ".git").exists():
+        pytest.skip("not a git checkout")
+    result = subprocess.run(["git", "-C", str(ROOT), "check-attr", "eol", "--", f"Tests/KernelContracts/{name}"],
+                            capture_output=True, text=True, check=True)
+    assert result.stdout.strip().endswith(": eol: lf")
