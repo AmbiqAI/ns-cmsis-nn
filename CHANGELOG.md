@@ -1,5 +1,22 @@
 # Changelog
 
+## [7.50.0](https://github.com/AmbiqAI/ns-cmsis-nn/compare/v7.49.0...v7.50.0) (2026-12-01)
+
+
+### Features
+
+* **contracts:** publish ns-cmsis-nn-contracts as release wheels ([ed85276](https://github.com/AmbiqAI/ns-cmsis-nn/commit/ed85276ab9b483a1bf5efce670eb6e06452f4d5b))
+* **contracts:** publish ns-cmsis-nn-contracts as release wheels ([976b9be](https://github.com/AmbiqAI/ns-cmsis-nn/commit/976b9bed585e6641309359e71ce5f8d1b8683e46))
+* merge dev/kernel-contracts into main ([54b3959](https://github.com/AmbiqAI/ns-cmsis-nn/commit/54b39593eb302710433c74c07d23e9e21350e22e))
+
+
+### Bug Fixes
+
+* **contracts:** address Copilot review of the wheels workflow ([9ca8014](https://github.com/AmbiqAI/ns-cmsis-nn/commit/9ca8014f3cc3ceee16e603efffe46579e361ba36))
+* **contracts:** check out the contract exports with LF everywhere ([c9ffc4c](https://github.com/AmbiqAI/ns-cmsis-nn/commit/c9ffc4c1cf9545bde07412edabf8f3368ee2a399))
+* **kc:** address Copilot review of [#899](https://github.com/AmbiqAI/ns-cmsis-nn/issues/899) ([dfd54f2](https://github.com/AmbiqAI/ns-cmsis-nn/commit/dfd54f2101f84fa449d8dca7dfb23dbad8f0002d))
+* **kc:** address Copilot review of [#899](https://github.com/AmbiqAI/ns-cmsis-nn/issues/899) ([09e2409](https://github.com/AmbiqAI/ns-cmsis-nn/commit/09e24093eed7a72903024704d00e2c201c64fbe7))
+
 ## [7.49.0](https://github.com/AmbiqAI/ns-cmsis-nn/compare/v7.48.0...v7.49.0) (2026-11-29)
 
 
