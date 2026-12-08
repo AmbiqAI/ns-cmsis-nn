@@ -1029,6 +1029,7 @@ jobs:
     uses: ./.github/workflows/wheels.yml
     with:
       ref: ${{ needs.release-please.outputs.commit_sha }}
+      release: true
 
   publish-contracts-wheels:
     # The ns-cmsis-nn-contracts wheels go to PyPI so heliaAOT can pin

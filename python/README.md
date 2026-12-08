@@ -28,10 +28,13 @@ neither keeps its own port of the library's dispatch, sizing or weight preparati
 Every inconsistency raises (`ContractError`, `PlannerError`, `PlanRefused`, `BuildTargetError`); nothing falls back
 to a default.
 
-The package version is the ns-cmsis-nn release (the manifest's `library_version`). Each release publishes
-`py3-none` wheels to PyPI for Linux (x86-64, arm64), macOS (universal2) and Windows (x86-64); each carries
-`Include/`, both exports and the planner for both toolchains, and `open_planner()` refuses a bundle whose version
-differs from the installed distribution's:
+A release wheel's version is the ns-cmsis-nn release (the manifest's `library_version`); any other build is
+`<release>.post0.dev0`, after the release its manifest names and before the next, so it never satisfies
+`==<release>`. Releases publish `py3-none` wheels to
+[PyPI](https://pypi.org/project/ns-cmsis-nn-contracts/) for Linux (x86-64, arm64; glibc), macOS (universal2) and
+Windows (x86-64) and no sdist, so other hosts install from a checkout (below); releases older than the package's
+first upload are not on PyPI. Each wheel carries `Include/`, both exports and the planner for both toolchains,
+and `open_planner()` refuses a bundle whose release differs from the installed distribution's:
 
 ```
 pip install ns-cmsis-nn-contracts==<release>

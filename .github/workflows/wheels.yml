@@ -8,7 +8,8 @@
 # shared library loaded through ctypes, so one build per platform serves every
 # CPython 3. Each wheel is installed and planned with on its own platform before
 # upload. ci.yml calls this on every PR; release.yml calls it with the release
-# commit and publishes the artifacts.
+# commit and release: true, and publishes the artifacts. Only a release build
+# carries the release version; any other is <release>.post0.dev0.
 name: Contracts package wheels
 
 on:
@@ -19,6 +20,10 @@ on:
         description: Commit to build; empty builds the triggering commit.
         type: string
         default: ''
+      release:
+        description: Build the release wheels, versioned as the release.
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -64,11 +69,14 @@ jobs:
           # -Werror stays on here (and in the contracts_package job), never on
           # a consumer's machine.
           CIBW_ENVIRONMENT: >-
+            NS_CMSIS_NN_CONTRACTS_RELEASE=${{ inputs.release && '1' || '0' }}
             NS_CMSIS_NN_CONTRACTS_BUNDLE=1 NS_CMSIS_NN_PLAN_WERROR=1 NS_CMSIS_NN_REQUIRE_BUNDLE=1
           CIBW_ENVIRONMENT_MACOS: >-
+            NS_CMSIS_NN_CONTRACTS_RELEASE=${{ inputs.release && '1' || '0' }}
             NS_CMSIS_NN_CONTRACTS_BUNDLE=1 NS_CMSIS_NN_PLAN_WERROR=1 NS_CMSIS_NN_REQUIRE_BUNDLE=1
             MACOSX_DEPLOYMENT_TARGET=11.0
           CIBW_ENVIRONMENT_WINDOWS: >-
+            NS_CMSIS_NN_CONTRACTS_RELEASE=${{ inputs.release && '1' || '0' }}
             NS_CMSIS_NN_CONTRACTS_BUNDLE=1 NS_CMSIS_NN_PLAN_WERROR=1 NS_CMSIS_NN_REQUIRE_BUNDLE=1 CC=gcc
           # delvewheel repairs extension modules; the planner DLL has no
           # dependency to vendor.

@@ -131,6 +131,12 @@ def test_installed_version_mismatch_is_refused(installed, monkeypatch):
 
 
 @needs_cc
+def test_dev_build_of_the_bundled_release_is_accepted(installed, monkeypatch):
+    monkeypatch.setattr(bundle.metadata, "version", lambda name: VERSION + bundle.DEV_SUFFIX)
+    assert open_planner().implementations.library_version == VERSION
+
+
+@needs_cc
 def test_index_version_mismatch_is_refused(installed):
     rewrite_index(installed, library_version="0.0.1")
     with pytest.raises(PlannerError, match="bundle 0.0.1"):
@@ -240,17 +246,31 @@ def setup_py(*args, env=None):
                           env={**os.environ, **(env or {})})
 
 
-def test_package_version_is_the_release():
-    result = setup_py("--version")
+@pytest.mark.parametrize("env, version", [
+    ({}, VERSION + bundle.DEV_SUFFIX),
+    ({"NS_CMSIS_NN_CONTRACTS_BUNDLE": "1"}, VERSION + bundle.DEV_SUFFIX),
+    ({"NS_CMSIS_NN_CONTRACTS_BUNDLE": "1", "NS_CMSIS_NN_CONTRACTS_RELEASE": "0"}, VERSION + bundle.DEV_SUFFIX),
+    ({"NS_CMSIS_NN_CONTRACTS_BUNDLE": "1", "NS_CMSIS_NN_CONTRACTS_RELEASE": "1"}, VERSION),
+])
+def test_only_a_release_build_carries_the_release_version(env, version):
+    result = setup_py("--version", env={"NS_CMSIS_NN_CONTRACTS_BUNDLE": "", "NS_CMSIS_NN_CONTRACTS_RELEASE": "",
+                                        **env})
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip().splitlines()[-1] == VERSION
+    assert result.stdout.strip().splitlines()[-1] == version
 
 
-@pytest.mark.parametrize("value", ["yes", "2"])
-def test_bundle_setting_is_validated(value):
-    result = setup_py("--version", env={"NS_CMSIS_NN_CONTRACTS_BUNDLE": value})
+def test_release_build_needs_the_bundle():
+    result = setup_py("--version", env={"NS_CMSIS_NN_CONTRACTS_BUNDLE": "", "NS_CMSIS_NN_CONTRACTS_RELEASE": "1"})
     assert result.returncode != 0
-    assert "NS_CMSIS_NN_CONTRACTS_BUNDLE" in result.stderr
+    assert "NS_CMSIS_NN_CONTRACTS_RELEASE=1 needs NS_CMSIS_NN_CONTRACTS_BUNDLE=1" in result.stderr
+
+
+@pytest.mark.parametrize("name", ["NS_CMSIS_NN_CONTRACTS_BUNDLE", "NS_CMSIS_NN_CONTRACTS_RELEASE"])
+@pytest.mark.parametrize("value", ["yes", "2"])
+def test_build_settings_are_validated(name, value):
+    result = setup_py("--version", env={name: value})
+    assert result.returncode != 0
+    assert name in result.stderr
 
 
 @needs_cc
