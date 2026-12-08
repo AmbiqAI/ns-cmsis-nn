@@ -28,3 +28,9 @@ def test_installed_wheel_plans_without_a_compiler(toolchain, monkeypatch):
     packed = planner.fully_connected_wrapper_s8(Target("mve"), input_dims=(1, 1, 1, 24), filter_dims=(24, 1, 1, 5),
                                                 output_dims=(1, 1, 1, 5), per_channel=True)
     assert packed.implementation is not None
+
+
+def test_installed_wheel_carries_the_licence_files():
+    shipped = {str(path) for path in metadata.files(DISTRIBUTION) or [] if ".dist-info/licenses/" in str(path)}
+    for name in ("LICENSE", "NOTICE", "LICENSES/Apache-2.0.txt", "LICENSES/LicenseRef-Ambiq-Apollo-SDK.txt"):
+        assert any(path.endswith(f".dist-info/licenses/{name}") for path in shipped), (name, sorted(shipped))

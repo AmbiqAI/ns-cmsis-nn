@@ -1,0 +1,127 @@
+Ambiq Apollo SDK License
+
+========================
+
+Copyright (c) 2025, Ambiq
+
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+
+of this software and associated documentation files (the “Software”), to use,
+
+copy, modify, and distribute the Software solely for incorporation into,
+
+and execution on, computing platforms that include an Ambiq-manufactured CPU
+
+(including but not limited to the Apollo series), except as expressly
+
+permitted below, subject to the following conditions:
+
+Redistributions of source code must retain the above copyright notice,
+
+this list of conditions, and the following disclaimer.
+
+Redistributions in binary form must reproduce the above copyright notice,
+
+this list of conditions, and the following disclaimer in the documentation
+
+and/or other materials provided with the distribution.
+
+Neither the name “Ambiq” nor the names of its contributors may be used to
+
+endorse or promote products derived from this Software without specific
+
+prior written permission.
+
+Field-of-Use Restriction. The Software and any derivative works thereof
+
+
+
+(in source or binary form) may only be deployed or executed in a production
+
+
+
+or commercial environment on a CPU manufactured by Ambiq. Use,
+
+
+
+reproduction, modification, or distribution of the Software or any
+
+
+
+derivative work for deployment or execution in a production or commercial
+
+
+
+environment on any CPU not manufactured by Ambiq is strictly prohibited,
+
+
+
+even as part of a multi-CPU system. Use, reproduction, modification, and
+
+
+
+distribution of the Software and derivative works as reasonably necessary
+
+
+
+for development, testing, validation, benchmarking, continuous integration,
+
+
+
+emulation, and simulation on non-Ambiq CPUs (including desktop and server
+
+
+
+CPUs, instruction-set simulators, and virtual or emulated hardware) are
+
+
+
+permitted, subject to the conditions above.
+
+
+
+For purposes of this License, a “production or commercial environment”
+
+
+
+means any deployment of the Software to, or operation of the Software for,
+
+
+
+third parties or end users, or any use of the Software in the delivery of a
+
+
+
+product or service for which consideration is received; internal
+
+
+
+development, evaluation, and demonstration by the licensee is not a
+
+
+
+production or commercial environment.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS “AS IS”
+
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+
+POSSIBILITY OF SUCH DAMAGE.
