@@ -68,15 +68,24 @@ Code generators such as heliaAOT plan a model against one release X with the
 host planner (`Planner/`, the `ns-cmsis-nn-contracts` package): which kernel
 each layer calls, the bytes of every buffer it passes, and the weights it packs
 or prepares ahead of time. Such a module requires
-`X <= ns-cmsis-nn < (MAJOR(X)+1).0.0`, so every minor and patch release keeps
-these promises for the same layer and the same build target (ISA,
-`ARM_MATH_AUTOVECTORIZE`, `CMSIS_NN_USE_SINGLE_ROUNDING` and toolchain):
+`X <= ns-cmsis-nn < (MAJOR(X)+1).0.0`.
+From 7.50.0 on, every minor and patch release keeps these promises for the
+same layer and the same build target (ISA, `ARM_MATH_AUTOVECTORIZE`,
+`CMSIS_NN_USE_SINGLE_ROUNDING` and toolchain):
 
-- a buffer size query never returns more bytes than an earlier release did;
-- a kernel never rejects (`ARM_CMSIS_NN_ARG_ERROR`) a layer, and a planner
-  never refuses one, that an earlier release accepted;
+- every public kernel entry a planner can name keeps its name, signature and
+  argument structures;
+- a call an earlier release planned keeps succeeding: the kernel never
+  rejects it (`ARM_CMSIS_NN_ARG_ERROR` or `ARM_CMSIS_NN_NO_IMPL_ERROR`) and the
+  planner never refuses the layer;
+- a buffer size query never returns more bytes than an earlier release did,
+  and a buffer's alignment, its lifetime (scratch or persistent) and whether
+  the kernel writes it never become stricter;
 - packed weight layouts and prepared data (weight sums, packed streams) never
   change.
+
+Releases before 7.50.0 made no such promise, and some of them grew a buffer
+size query; plan against 7.50.0 or later.
 
 A change that breaks one of them is a breaking change: mark its commit `feat!:`
 or `fix!:` (or add a `BREAKING CHANGE:` footer), so it releases as a new major
