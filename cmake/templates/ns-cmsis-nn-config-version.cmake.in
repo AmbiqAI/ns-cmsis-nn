@@ -3,6 +3,7 @@
 #
 # find_package() version check. A plain version accepts that release or a later one of the same major
 # version (docs/guides/releases.md, compatibility within a major version); a range is honoured as written.
+# Unlike CMake's SameMajorVersion, a range may span majors: the consumer states the bounds it accepts.
 
 set(PACKAGE_VERSION "@NS_CMSIS_NN_VERSION@")
 set(PACKAGE_VERSION_COMPATIBLE FALSE)
