@@ -249,7 +249,7 @@ elseif(CASE STREQUAL "version_mismatch")
   # Against a 9.9.9 package: a plain version takes that release or a later 9.x; a range is honoured as written,
   # upper bound included. Each request runs in a child cmake, since a found package defines its targets.
   foreach(_req
-      "9.0.0=1" "9.9.9=1" "8.0.0=0" "10.0.0=0" "99.0.0=0"
+      "=1" "0=0" "9.0.0=1" "9.9.9=1" "8.0.0=0" "10.0.0=0" "99.0.0=0"
       "9.0.0...<10.0.0=1" "8.0.0...<10.0.0=1" "9.0.0...9.9.9=1" "9.0.0...<9.9.9=0" "10.0.0...<11.0.0=0")
     string(REPLACE "=" ";" _req "${_req}")
     list(GET _req 0 _spec)
