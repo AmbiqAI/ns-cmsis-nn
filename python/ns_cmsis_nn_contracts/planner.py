@@ -344,6 +344,10 @@ def build_planner(root: Path, toolchain: str = "gcc", cc: Optional[str] = None,
     return library
 
 
+# Planner functions added after ABI 1 was published; a library without them still opens.
+_ADDED_SYMBOLS = frozenset({"arm_nn_plan_depthwise_conv_s8_entry", "arm_nn_plan_fully_connected_s8_entry"})
+
+
 class Planner:
     """Plans for one target toolchain. ``implementations`` (the same checkout's manifest) resolves each plan to the
     implementation it reaches and pins the planner ABI the manifest was exported with."""
@@ -397,9 +401,20 @@ class Planner:
                                                                ptr(_PerChannelQuant), ptr(ctypes.c_int8)],
             "arm_fully_connected_per_channel_packed_s8_get_packed_size": [ptr(_Dims)],
         }.items():
-            fn = getattr(lib, name)
+            try:
+                fn = getattr(lib, name)
+            except AttributeError:
+                if name in _ADDED_SYMBOLS:  # a library older than the call; _call() names it when it is used
+                    continue
+                raise
             fn.argtypes = args
             fn.restype = ctypes.c_int32
+
+    def _call(self, name: str, *args) -> int:
+        fn = getattr(self._lib, name, None)
+        if fn is None:
+            raise PlannerError(f"{name} is not in this planner library: it predates the call; build a newer one")
+        return fn(*args)
 
     def check_build(self, build: "BuildTarget") -> Target:
         """The Target of a probed build (build_target.probe_compiler), refused when that build's toolchain is not the
@@ -522,7 +537,8 @@ class Planner:
         computes the whole layer on the target with its buffers set. stride, padding and dilation are (h, w)."""
         params = _dw_params(ch_mult, stride, padding, dilation)
         plan = _Plan()
-        status = self._lib.arm_nn_plan_depthwise_conv_s8_entry(
+        status = self._call(
+            "arm_nn_plan_depthwise_conv_s8_entry",
             self._target(target), implementation_id.encode(), params, _dims(input_dims, "input_dims"),
             _dims(filter_dims, "filter_dims"), _dims(output_dims, "output_dims"), plan)
         return self._result(status, plan, implementation_id, None, implementation_id)
@@ -532,7 +548,8 @@ class Planner:
         """A direct call of arm_fully_connected_s8() (fully_connected_s8) or arm_fully_connected_per_channel_s8()
         (fully_connected_per_channel_s8). filter_dims is (accumulation depth, 1, 1, output depth)."""
         plan = _Plan()
-        status = self._lib.arm_nn_plan_fully_connected_s8_entry(
+        status = self._call(
+            "arm_nn_plan_fully_connected_s8_entry",
             self._target(target), implementation_id.encode(), _dims(input_dims, "input_dims"),
             _dims(filter_dims, "filter_dims"), _dims(output_dims, "output_dims"), plan)
         return self._result(status, plan, implementation_id, None, implementation_id)

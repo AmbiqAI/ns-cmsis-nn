@@ -662,3 +662,26 @@ def test_entry_refusals(planner):
     with pytest.raises(PlanRefused, match="shape"):
         planner.fully_connected_s8_entry(Target("mve"), "fully_connected_s8", input_dims=(1, 1, 1, 40),
                                          filter_dims=(41, 1, 1, 10), output_dims=(1, 1, 1, 10))
+
+
+class _LibraryBeforeTheEntryPlans:
+    """A planner library from before the direct-entry plans: every other symbol resolves."""
+
+    def __getattr__(self, name):
+        if name in ("arm_nn_plan_depthwise_conv_s8_entry", "arm_nn_plan_fully_connected_s8_entry"):
+            raise AttributeError(name)
+        fn = type("Fn", (), {})()
+        self.__dict__[name] = fn
+        return fn
+
+
+def test_a_library_without_the_entry_plans_opens_and_names_the_missing_call():
+    planner = Planner.__new__(Planner)
+    planner._lib, planner.toolchain = _LibraryBeforeTheEntryPlans(), "gcc"
+    planner._bind()
+    with pytest.raises(PlannerError, match="arm_nn_plan_depthwise_conv_s8_entry is not in this planner library"):
+        planner.depthwise_conv_s8_entry(Target("mve"), "depthwise_conv_s8", input_dims=(1, 3, 3, 8),
+                                        filter_dims=(1, 3, 3, 8), output_dims=(1, 1, 1, 8), ch_mult=1)
+    with pytest.raises(PlannerError, match="arm_nn_plan_fully_connected_s8_entry is not in this planner library"):
+        planner.fully_connected_s8_entry(Target("mve"), "fully_connected_s8", input_dims=(1, 1, 1, 8),
+                                         filter_dims=(8, 1, 1, 4), output_dims=(1, 1, 1, 4))
