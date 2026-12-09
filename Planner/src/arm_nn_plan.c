@@ -193,6 +193,23 @@ static arm_nn_plan_status check_dw_opt_channelwise_limits(const arm_nn_plan_targ
     return ARM_NN_PLAN_OK;
 }
 
+/* The path arm_depthwise_conv_s8_opt() takes on the target with a ctx of ctx_size bytes. */
+static int32_t dw_opt_route(const arm_nn_plan_target *target,
+                            const cmsis_nn_dw_conv_params *dw_conv_params,
+                            const cmsis_nn_dims *input_dims,
+                            const cmsis_nn_dims *filter_dims,
+                            const cmsis_nn_dims *output_dims,
+                            int32_t ctx_size)
+{
+    if (target->isa != ARM_NN_PLAN_ISA_MVE)
+    {
+        return arm_nn_plan_route_dw_opt_s8_scalar(dw_conv_params, input_dims, filter_dims, output_dims, ctx_size);
+    }
+    return target->autovectorize
+        ? arm_nn_plan_route_dw_opt_s8_mve_autovec(dw_conv_params, input_dims, filter_dims, output_dims, ctx_size)
+        : arm_nn_plan_route_dw_opt_s8_mve(dw_conv_params, input_dims, filter_dims, output_dims, ctx_size);
+}
+
 /* arm_depthwise_conv_to_conv_s8() runs arm_convolve_wrapper_s8() on the layer as a convolution of one input channel:
    the arguments the convolution kernel it selects rejects beyond its route's gate. A 1xN staging span past int32_t is
    the scratch query's -1. */
@@ -319,8 +336,12 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_wrapper_s8(const arm_nn_plan_targe
     switch (route)
     {
     case ARM_NN_DW_CONV_S8_ROUTE_OPT:
-        /* Within the wrapper's gate the planar path never declines, so a channelwise limit is the only refusal. */
-        PLAN_TRY(check_dw_opt_channelwise_limits(target, dw_conv_params, input_dims, filter_dims, output_dims));
+        /* The opt kernel runs planar or channelwise with the wrapper's buffer; only channelwise has these limits. */
+        if (dw_opt_route(target, dw_conv_params, input_dims, filter_dims, output_dims, ctx_bytes) !=
+            ARM_NN_DW_OPT_S8_ROUTE_PLANAR)
+        {
+            PLAN_TRY(check_dw_opt_channelwise_limits(target, dw_conv_params, input_dims, filter_dims, output_dims));
+        }
         PLAN_TRY(check_weight_sums(target, output_dims));
         break;
     case ARM_NN_DW_CONV_S8_ROUTE_GENERIC:
@@ -384,11 +405,7 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_s8_opt(const arm_nn_plan_target *t
     }
     PLAN_TRY(check_weight_sums(target, output_dims));
 
-    const int32_t route = target->isa == ARM_NN_PLAN_ISA_MVE
-        ? (target->autovectorize
-               ? arm_nn_plan_route_dw_opt_s8_mve_autovec(dw_conv_params, input_dims, filter_dims, output_dims, ctx_size)
-               : arm_nn_plan_route_dw_opt_s8_mve(dw_conv_params, input_dims, filter_dims, output_dims, ctx_size))
-        : arm_nn_plan_route_dw_opt_s8_scalar(dw_conv_params, input_dims, filter_dims, output_dims, ctx_size);
+    const int32_t route = dw_opt_route(target, dw_conv_params, input_dims, filter_dims, output_dims, ctx_size);
     if (route == ARM_NN_DW_OPT_S8_ROUTE_PLANAR)
     {
         return write_plan(

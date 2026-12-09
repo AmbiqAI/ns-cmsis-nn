@@ -232,6 +232,19 @@ def test_depthwise_plan_applies_the_selected_kernels_limits(libs, isa, layer, ro
         assert plan.route == route
 
 
+# 65536 taps over eight output pixels: the MVE opt kernel runs it planar, so the channelwise tap limit does not
+# apply through the wrapper or the opt plan; the channelwise entry still refuses it.
+@pytest.mark.parametrize("autovectorize", [0, 1])
+def test_mve_tap_limit_applies_only_where_channelwise_runs(libs, autovectorize):
+    lib, tgt = libs[GCC], target(MVE, autovectorize)
+    params, i, f, o = dw_layer(c=1, h=256, w=263, k=(256, 256))
+    status, plan = plan_dw(lib, tgt, params, i, f, o)
+    assert status == OK and plan.route == OPT
+    status, plan = plan_dw_opt(lib, tgt, params, i, f, o, plan.ctx_bytes)
+    assert status == OK and plan.kernel == b"arm_depthwise_conv_s8_opt_planar"
+    assert plan_dw_entry(lib, tgt, "depthwise_conv_s8_opt_channelwise", params, i, f, o)[0] == E_RANGE
+
+
 @pytest.mark.parametrize("layer, gcc_routes, armclang_mve", [
     (dict(c=1, ch_mult=2), {SCALAR: DW, DSP: DW, MVE: TO_CONV}, DW),
     (dict(c=1, ch_mult=9), {SCALAR: DW, DSP: DW, MVE: TO_CONV}, TO_CONV),
