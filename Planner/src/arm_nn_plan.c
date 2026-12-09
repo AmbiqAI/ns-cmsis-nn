@@ -184,6 +184,24 @@ static arm_nn_plan_status check_dw_opt_channelwise_limits(const arm_nn_plan_targ
     {
         return ARM_NN_PLAN_E_RANGE;
     }
+    /* MVE passes the tap count of each block of four output pixels to a helper as uint16_t */
+    if (target->isa == ARM_NN_PLAN_ISA_MVE && (int64_t)output_dims->w * output_dims->h >= 4 &&
+        (int64_t)filter_dims->w * filter_dims->h > UINT16_MAX)
+    {
+        return ARM_NN_PLAN_E_RANGE;
+    }
+    return ARM_NN_PLAN_OK;
+}
+
+/* arm_depthwise_conv_3x3_s8(): every output column reads its centre tap, so the last one must lie inside the input. */
+static arm_nn_plan_status check_dw_3x3_limits(const cmsis_nn_dw_conv_params *dw_conv_params,
+                                              const cmsis_nn_dims *input_dims,
+                                              const cmsis_nn_dims *output_dims)
+{
+    if ((int64_t)(output_dims->w - 1) * dw_conv_params->stride.w - dw_conv_params->padding.w + 1 >= input_dims->w)
+    {
+        return ARM_NN_PLAN_E_SHAPE;
+    }
     return ARM_NN_PLAN_OK;
 }
 
@@ -325,7 +343,7 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_wrapper_s8(const arm_nn_plan_targe
         PLAN_TRY(check_weight_sums(target, output_dims));
         break;
     case ARM_NN_DW_CONV_S8_ROUTE_3X3:
-        /* The selector already holds the 3x3 kernel's limits. */
+        PLAN_TRY(check_dw_3x3_limits(dw_conv_params, input_dims, output_dims));
         break;
     default:
         return ARM_NN_PLAN_E_UNSUPPORTED;
@@ -441,6 +459,7 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_s8_entry(const arm_nn_plan_target 
         {
             return ARM_NN_PLAN_E_UNSUPPORTED;
         }
+        PLAN_TRY(check_dw_3x3_limits(dw_conv_params, input_dims, output_dims));
         return write_plan(plan, "arm_depthwise_conv_3x3_s8", NULL, -1, 0, ARM_NN_PLAN_CTX_SCRATCH, 0);
     }
 

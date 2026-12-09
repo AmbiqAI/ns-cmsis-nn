@@ -91,6 +91,11 @@ arm_cmsis_nn_status arm_depthwise_conv_3x3_s8(const cmsis_nn_context *ctx,
     {
         return ARM_CMSIS_NN_ARG_ERROR;
     }
+    /* Every output column reads its centre tap, so the last one must lie inside the input */
+    if ((int64_t)(output_x - 1) * stride_x - pad_x + 1 >= input_x)
+    {
+        return ARM_CMSIS_NN_ARG_ERROR;
+    }
     const int32_t *bias_base = bias;
     for (int32_t in_h = -pad_y, out_h = 0, out_idx = 0; out_h < output_y; in_h += stride_y, ++out_h)
     {

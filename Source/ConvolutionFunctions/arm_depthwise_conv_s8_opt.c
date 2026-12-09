@@ -93,6 +93,11 @@ arm_cmsis_nn_status arm_depthwise_conv_s8_opt_channelwise(const cmsis_nn_context
     {
         return ARM_CMSIS_NN_ARG_ERROR;
     }
+    /* Each block of four output pixels passes the tap count to a helper as uint16_t */
+    if ((int64_t)output_dims->w * output_dims->h >= 4 && (int64_t)filter_dims->w * filter_dims->h > UINT16_MAX)
+    {
+        return ARM_CMSIS_NN_ARG_ERROR;
+    }
 #endif
 
 #if defined(ARM_MATH_DSP) && !defined(ARM_MATH_MVEI)

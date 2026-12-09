@@ -211,6 +211,10 @@ TO_CONV, DW3X3, OPT, DW = range(4)
     (dict(c=65535, h=1, w=1, k=(1, 1)), OPT, {SCALAR: OK, DSP: OK, MVE: OK}),
     # 257x257 taps pass uint16 as a count of channels but not as kw * kh.
     (dict(c=8, h=257, w=257, k=(257, 257)), OPT, {SCALAR: OK, DSP: E_RANGE, MVE: OK}),
+    # MVE passes the tap count of each block of four output pixels as uint16_t: 65536 taps need fewer than four.
+    (dict(c=8, h=256, w=259, k=(256, 256)), OPT, {SCALAR: OK, DSP: E_RANGE, MVE: E_RANGE}),
+    (dict(c=8, h=256, w=258, k=(256, 256)), OPT, {SCALAR: OK, DSP: E_RANGE, MVE: OK}),
+    (dict(c=8, h=255, w=260, k=(255, 257)), OPT, {SCALAR: OK, DSP: OK, MVE: OK}),
     # Generic route (N = 2): a 32769-wide output puts the first tap index at 32768 on every build.
     (dict(c=1, h=1, w=32769, k=(1, 1), n=2), DW, {SCALAR: E_RANGE, DSP: E_RANGE, MVE: E_RANGE}),
     (dict(c=1, h=1, w=32768, k=(1, 1), n=2), DW, {SCALAR: OK, DSP: OK, MVE: OK}),
@@ -973,6 +977,9 @@ def test_planar_entry_plans_by_the_library_rule(libs, isa, autovectorize, layer)
     (dict(c=8, h=1, w=1, k=(1, 1), n=2), {SCALAR: OK, DSP: E_UNSUPPORTED, MVE: E_UNSUPPORTED}),
     (dict(c=65536, h=1, w=1, k=(1, 1)), {SCALAR: E_RANGE, DSP: E_RANGE, MVE: OK}),
     (dict(c=8, h=257, w=257, k=(257, 257)), {SCALAR: OK, DSP: E_RANGE, MVE: OK}),
+    (dict(c=8, h=256, w=259, k=(256, 256)), {SCALAR: OK, DSP: E_RANGE, MVE: E_RANGE}),
+    (dict(c=8, h=256, w=258, k=(256, 256)), {SCALAR: OK, DSP: E_RANGE, MVE: OK}),
+    (dict(c=8, h=255, w=260, k=(255, 257)), {SCALAR: OK, DSP: OK, MVE: OK}),
     (dict(c=8, ch_mult=2, h=6, w=6), {SCALAR: E_SHAPE, DSP: E_SHAPE, MVE: E_SHAPE}),
     (dict(c=8, h=9, w=9, dilation=(1, 2)), {SCALAR: E_SHAPE, DSP: E_SHAPE, MVE: E_SHAPE}),
     # Horizontal dilation: only the 1-D layers the wrapper routes to the kernel.
@@ -1022,6 +1029,20 @@ def test_3x3_entry_holds_the_wrapper_routes_conditions(libs, isa, layer, status)
     assert got == status
     if got == OK:
         assert plan.kernel == b"arm_depthwise_conv_3x3_s8" and plan.ctx_bytes == 0
+
+
+# The 3x3 kernel reads every output column's centre tap: an output wider than the input allows is refused, by the
+# entry plan and by the wrapper's conv_3x3 route (scalar and DSP only).
+@pytest.mark.parametrize("isa", [SCALAR, DSP, MVE])
+@pytest.mark.parametrize("pad_w, out_w, status", [(1, 3, OK), (1, 4, E_SHAPE), (0, 1, OK), (0, 2, OK), (0, 3, E_SHAPE)])
+def test_3x3_plans_refuse_an_output_past_the_input(libs, isa, pad_w, out_w, status):
+    params, i, f, o = dw_layer(c=8, h=3, w=3, pad=(pad_w, 1))
+    o.w = out_w
+    got, plan = plan_dw_entry(libs[GCC], target(isa), "depthwise_conv_3x3_s8", params, i, f, o)
+    assert got == status
+    if isa != MVE:
+        got, plan = plan_dw(libs[GCC], target(isa), params, i, f, o)
+        assert got == status and (got != OK or plan.route == DW3X3)
 
 
 def test_depthwise_entry_refusals(libs):
