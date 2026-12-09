@@ -6,7 +6,8 @@ import pytest
 
 from conftest import PYTHON, ROOT
 
-FILES = ["LICENSE", "NOTICE", "LICENSES/Apache-2.0.txt", "LICENSES/LicenseRef-Ambiq-Apollo-SDK.txt"]
+# Every file pyproject.toml's license-files packages, so a new LICENSES/*.txt is compared too.
+FILES = ["LICENSE", "NOTICE"] + sorted(f"LICENSES/{path.name}" for path in (ROOT / "LICENSES").glob("*.txt"))
 
 
 @pytest.mark.parametrize("name", FILES)
