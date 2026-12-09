@@ -378,8 +378,12 @@ class Planner:
         for name, args in {
             "arm_nn_plan_depthwise_conv_wrapper_s8": [ptr(_Target), ptr(_DwConvParams), ptr(_Dims), ptr(_Dims),
                                                       ptr(_Dims), ptr(_Plan)],
+            "arm_nn_plan_depthwise_conv_s8_entry": [ptr(_Target), ctypes.c_char_p, ptr(_DwConvParams), ptr(_Dims),
+                                                    ptr(_Dims), ptr(_Dims), ptr(_Plan)],
             "arm_nn_plan_fully_connected_wrapper_s8": [ptr(_Target), ptr(_QuantParams), ptr(_Dims), ptr(_Dims),
                                                        ptr(_Dims), ptr(_Plan)],
+            "arm_nn_plan_fully_connected_s8_entry": [ptr(_Target), ctypes.c_char_p, ptr(_Dims), ptr(_Dims), ptr(_Dims),
+                                                     ptr(_Plan)],
             "arm_nn_plan_fully_connected_per_channel_packed_s8": [ptr(_Target), ptr(_FcParams), ptr(_PerChannelQuant),
                                                                   ptr(_Dims), ptr(_Plan)],
             "arm_nn_plan_pool_s8": [ptr(_Target), ctypes.c_int32, ptr(_PoolParams), ptr(_Dims), ptr(_Dims),
@@ -409,7 +413,8 @@ class Planner:
         return _Target(ISAS[target.isa], int(target.autovectorize), int(target.single_rounding),
                        TOOLCHAINS[self.toolchain])
 
-    def _result(self, status: int, plan: _Plan, what: str, wrapper: Optional[str]) -> Plan:
+    def _result(self, status: int, plan: _Plan, what: str, wrapper: Optional[str],
+                implementation_id: Optional[str] = None) -> Plan:
         if status != 0:
             name = STATUSES.get(status, f"status {status}")
             raise PlanRefused(name, f"{what}: the planner refused the layer ({name})")
@@ -420,7 +425,10 @@ class Planner:
         impl = route_name = None
         if self.implementations is not None:
             impl = (self.implementations.by_route(wrapper, route) if route is not None
+                    else self.implementations.require(implementation_id) if implementation_id is not None
                     else self.implementations.by_direct_entry(kernel))
+            if implementation_id is not None and impl.entry != kernel:
+                raise PlannerError(f"{what}: the planner planned {kernel}, the manifest names {impl.entry}")
             if route is not None:
                 route_name = self._route_name(wrapper, plan.route)
         return Plan(kernel=kernel, route=route, implementation=impl, ctx_role=CTX_ROLES[plan.ctx_role],
@@ -507,6 +515,27 @@ class Planner:
             raise PlanRefused(name, f"{buffer.size_query} for {implementation_id}.{buffer_name}: the planner refused "
                                     f"the operands ({name})")
         return out.value
+
+    def depthwise_conv_s8_entry(self, target: Target, implementation_id: str, *, input_dims, filter_dims,
+                                output_dims, ch_mult: int, stride=(1, 1), padding=(0, 0), dilation=(1, 1)) -> Plan:
+        """A direct call of the depthwise entry the manifest's ``implementation_id`` names, refused unless the entry
+        computes the whole layer on the target with its buffers set. stride, padding and dilation are (h, w)."""
+        params = _dw_params(ch_mult, stride, padding, dilation)
+        plan = _Plan()
+        status = self._lib.arm_nn_plan_depthwise_conv_s8_entry(
+            self._target(target), implementation_id.encode(), params, _dims(input_dims, "input_dims"),
+            _dims(filter_dims, "filter_dims"), _dims(output_dims, "output_dims"), plan)
+        return self._result(status, plan, implementation_id, None, implementation_id)
+
+    def fully_connected_s8_entry(self, target: Target, implementation_id: str, *, input_dims, filter_dims,
+                                 output_dims) -> Plan:
+        """A direct call of arm_fully_connected_s8() (fully_connected_s8) or arm_fully_connected_per_channel_s8()
+        (fully_connected_per_channel_s8). filter_dims is (accumulation depth, 1, 1, output depth)."""
+        plan = _Plan()
+        status = self._lib.arm_nn_plan_fully_connected_s8_entry(
+            self._target(target), implementation_id.encode(), _dims(input_dims, "input_dims"),
+            _dims(filter_dims, "filter_dims"), _dims(output_dims, "output_dims"), plan)
+        return self._result(status, plan, implementation_id, None, implementation_id)
 
     def fully_connected_wrapper_s8(self, target: Target, *, input_dims, filter_dims, output_dims,
                                    per_channel: bool) -> Plan:

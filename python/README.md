@@ -11,7 +11,8 @@ neither keeps its own port of the library's dispatch, sizing or weight preparati
 - `build_planner(root, toolchain)` and `Planner`: the host planner library (`Planner/`), built with the host C
   compiler from the checkout's own sources and cached by their content. A plan names the kernel, the manifest
   implementation it reaches and the bytes its buffers need; `buffer_bytes(target, implementation_id, buffer, **operands)`
-  evaluates one manifest buffer's size query for the target; a routed plan's `route_value` is what the wrapper's
+  evaluates one manifest buffer's size query for the target; `depthwise_conv_s8_entry(target, implementation_id, ...)`
+  and `fully_connected_s8_entry(...)` plan a direct call of the entry a manifest implementation names; a routed plan's `route_value` is what the wrapper's
   `arm_nn_*_select()` returns on the target and `route_name` its `arm_nn_dispatch.h` constant (`route_enums(root)`); `vector_sum_s8` and
   `pack_fully_connected_per_channel_packed_s8` run the library's own preparation code.
 - `open_planner(root, toolchain)`: all three, bound together. Without `root` it is the release the installed wheel

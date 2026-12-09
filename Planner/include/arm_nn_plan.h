@@ -151,6 +151,27 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_s8_opt(const arm_nn_plan_target *t
                                                      arm_nn_plan_result *plan);
 
 /**
+ * @brief Plan a direct call of one s8 depthwise entry, named by its implementation id in
+ *        Tests/KernelContracts/kernel_implementations.json: depthwise_conv_s8, depthwise_conv_3x3_s8,
+ *        depthwise_conv_s8_opt_channelwise, depthwise_conv_s8_opt_planar, depthwise_conv_s8_opt_3x3 or
+ *        depthwise_conv_s8_opt_3x3_c64_s1.
+ *
+ * Dims as for arm_nn_plan_depthwise_conv_wrapper_s8(). A plan is written only for a layer the entry computes in full
+ * on the target, with ctx->buf and weight_sum_ctx->buf set and ctx->size at least the plan's ctx_bytes: a limit the
+ * entry reports (ARM_CMSIS_NN_ARG_ERROR), or one past which it computes part of the layer, is ARM_NN_PLAN_E_RANGE, or
+ * ARM_NN_PLAN_E_SHAPE when it holds on every build; an entry that declines the layer or target
+ * (ARM_CMSIS_NN_NO_IMPL_ERROR), or that computes only the first batch, is ARM_NN_PLAN_E_UNSUPPORTED, as is an
+ * implementation id this function does not plan. The 3x3 entry's limits are those of the wrapper's conv_3x3 route.
+ */
+arm_nn_plan_status arm_nn_plan_depthwise_conv_s8_entry(const arm_nn_plan_target *target,
+                                                       const char *implementation_id,
+                                                       const cmsis_nn_dw_conv_params *dw_conv_params,
+                                                       const cmsis_nn_dims *input_dims,
+                                                       const cmsis_nn_dims *filter_dims,
+                                                       const cmsis_nn_dims *output_dims,
+                                                       arm_nn_plan_result *plan);
+
+/**
  * @brief Plan arm_fully_connected_wrapper_s8().
  *
  * Dims: input [N, H, W, C_IN] (accumulation depth H * W * C_IN), filter [N = accumulation depth, C = output depth],
@@ -163,6 +184,20 @@ arm_nn_plan_status arm_nn_plan_fully_connected_wrapper_s8(const arm_nn_plan_targ
                                                           const cmsis_nn_dims *filter_dims,
                                                           const cmsis_nn_dims *output_dims,
                                                           arm_nn_plan_result *plan);
+
+/**
+ * @brief Plan a direct call of arm_fully_connected_s8() or arm_fully_connected_per_channel_s8(), named by its
+ *        implementation id (fully_connected_s8 or fully_connected_per_channel_s8).
+ *
+ * Dims and ctx as for arm_nn_plan_fully_connected_wrapper_s8(); an implementation id this function does not plan is
+ * ARM_NN_PLAN_E_UNSUPPORTED.
+ */
+arm_nn_plan_status arm_nn_plan_fully_connected_s8_entry(const arm_nn_plan_target *target,
+                                                        const char *implementation_id,
+                                                        const cmsis_nn_dims *input_dims,
+                                                        const cmsis_nn_dims *filter_dims,
+                                                        const cmsis_nn_dims *output_dims,
+                                                        arm_nn_plan_result *plan);
 
 /**
  * @brief Plan arm_fully_connected_per_channel_packed_s8(), which no wrapper reaches.

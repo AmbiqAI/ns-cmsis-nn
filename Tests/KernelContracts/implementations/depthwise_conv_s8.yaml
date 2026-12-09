@@ -269,8 +269,9 @@ implementations:
       when: >-
         filter 3x3, dilation 1, N 1, C_IN == C_OUT with 16 <= C <= 2048, stride 1 or 2 and padding 0 or 1 in each
         dimension, input W >= 3 and H >= 1, output H >= 3 and W x H >= 16, every dimension at most 4096, each tensor at
-        most INT32_MAX elements, and (output W - 1) x stride.w - padding.w + 1 < input W. Layers outside it, or a
-        NO_IMPL return, run arm_depthwise_conv_s8_opt(). C 64 with stride.h 1 has the faster _c64_s1 entry.
+        most INT32_MAX elements, and (output W - 1) x stride.w - padding.w + 1 < input W, as
+        arm_depthwise_conv_s8_opt_3x3_supported() evaluates it. Layers outside it, or a NO_IMPL return, run
+        arm_depthwise_conv_s8_opt(). C 64 with stride.h 1 has the faster _c64_s1 entry.
     buffers:
       - name: scratch
         param: ctx
@@ -326,7 +327,9 @@ implementations:
     routed_by: direct
     requires: [mvei, '!autovectorize']
     eligibility:
-      when: the arm_depthwise_conv_s8_opt_3x3() gate with C_IN == 64 and stride.h == 1
+      when: >-
+        the arm_depthwise_conv_s8_opt_3x3() gate with C_IN == 64 and stride.h == 1, as
+        arm_depthwise_conv_s8_opt_3x3_c64_s1_supported() evaluates it
     buffers:
       - name: scratch
         param: ctx
