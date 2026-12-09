@@ -13,6 +13,14 @@ except ImportError:
     sys.path.insert(0, str(PYTHON))
 
 
+def licence_files(root: Path) -> list:
+    """The files under root that bundle.LICENSES names (and pyproject.toml's license-files), as POSIX paths."""
+    from ns_cmsis_nn_contracts.bundle import LICENSES
+    paths = [root / name for name in LICENSES if (root / name).is_file()]
+    paths += [path for name in LICENSES if (root / name).is_dir() for path in (root / name).glob("*.txt")]
+    return sorted(path.relative_to(root).as_posix() for path in paths)
+
+
 @pytest.fixture
 def tree(tmp_path):
     """A copy of the checkout's contracts, headers and planner sources that a test may corrupt."""
