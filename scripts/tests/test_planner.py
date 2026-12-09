@@ -975,6 +975,9 @@ def test_planar_entry_plans_by_the_library_rule(libs, isa, autovectorize, layer)
     (dict(c=8, h=257, w=257, k=(257, 257)), {SCALAR: OK, DSP: E_RANGE, MVE: OK}),
     (dict(c=8, ch_mult=2, h=6, w=6), {SCALAR: E_SHAPE, DSP: E_SHAPE, MVE: E_SHAPE}),
     (dict(c=8, h=9, w=9, dilation=(1, 2)), {SCALAR: E_SHAPE, DSP: E_SHAPE, MVE: E_SHAPE}),
+    # Horizontal dilation: only the 1-D layers the wrapper routes to the kernel.
+    (dict(c=8, h=1, w=16, k=(1, 3), dilation=(2, 1)), {SCALAR: OK, DSP: OK, MVE: OK}),
+    (dict(c=8, h=4, w=16, k=(1, 3), dilation=(2, 1)), {SCALAR: E_UNSUPPORTED, DSP: E_UNSUPPORTED, MVE: E_UNSUPPORTED}),
 ])
 def test_channelwise_entry_applies_its_kernels_limits(libs, isa, autovectorize, layer, statuses):
     lib = libs[GCC]

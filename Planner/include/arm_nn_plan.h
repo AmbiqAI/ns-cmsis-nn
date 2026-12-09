@@ -161,7 +161,8 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_s8_opt(const arm_nn_plan_target *t
  * entry reports (ARM_CMSIS_NN_ARG_ERROR), or one past which it computes part of the layer, is ARM_NN_PLAN_E_RANGE, or
  * ARM_NN_PLAN_E_SHAPE when it holds on every build; an entry that declines the layer or target
  * (ARM_CMSIS_NN_NO_IMPL_ERROR), or that computes only the first batch, is ARM_NN_PLAN_E_UNSUPPORTED, as is an
- * implementation id this function does not plan. The 3x3 entry's limits are those of the wrapper's conv_3x3 route.
+ * implementation id this function does not plan. The 3x3 entry's limits are those of the wrapper's conv_3x3 route,
+ * and the channelwise entry takes dilation.w > 1 only where arm_nn_dw_conv_opt_dilation_supported() holds.
  */
 arm_nn_plan_status arm_nn_plan_depthwise_conv_s8_entry(const arm_nn_plan_target *target,
                                                        const char *implementation_id,

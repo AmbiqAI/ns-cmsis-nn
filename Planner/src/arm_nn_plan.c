@@ -485,6 +485,11 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_s8_entry(const arm_nn_plan_target 
         }
         else
         {
+            /* The kernel accepts any dilation.w, but only the 1-D dilation the wrapper routes to it is verified. */
+            if (!arm_nn_dw_conv_opt_dilation_supported(dw_conv_params, input_dims, filter_dims, output_dims))
+            {
+                return ARM_NN_PLAN_E_UNSUPPORTED;
+            }
             PLAN_TRY(check_dw_opt_channelwise_limits(target, dw_conv_params, input_dims, filter_dims, output_dims));
             kernel = "arm_depthwise_conv_s8_opt_channelwise";
         }
