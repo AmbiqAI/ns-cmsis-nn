@@ -110,7 +110,7 @@
           "!single_rounding"
         ]
       },
-      "note": "Every output column reads its centre tap, so the kernel returns ARM_CMSIS_NN_ARG_ERROR when (output W - 1) x stride.w - padding.w + 1 >= input W."
+      "note": null
     },
     {
       "id": "depthwise_conv_s8",

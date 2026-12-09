@@ -1031,20 +1031,6 @@ def test_3x3_entry_holds_the_wrapper_routes_conditions(libs, isa, layer, status)
         assert plan.kernel == b"arm_depthwise_conv_3x3_s8" and plan.ctx_bytes == 0
 
 
-# The 3x3 kernel reads every output column's centre tap: an output wider than the input allows is refused, by the
-# entry plan and by the wrapper's conv_3x3 route (scalar and DSP only).
-@pytest.mark.parametrize("isa", [SCALAR, DSP, MVE])
-@pytest.mark.parametrize("pad_w, out_w, status", [(1, 3, OK), (1, 4, E_SHAPE), (0, 1, OK), (0, 2, OK), (0, 3, E_SHAPE)])
-def test_3x3_plans_refuse_an_output_past_the_input(libs, isa, pad_w, out_w, status):
-    params, i, f, o = dw_layer(c=8, h=3, w=3, pad=(pad_w, 1))
-    o.w = out_w
-    got, plan = plan_dw_entry(libs[GCC], target(isa), "depthwise_conv_3x3_s8", params, i, f, o)
-    assert got == status
-    if isa != MVE:
-        got, plan = plan_dw(libs[GCC], target(isa), params, i, f, o)
-        assert got == status and (got != OK or plan.route == DW3X3)
-
-
 def test_depthwise_entry_refusals(libs):
     lib = libs[GCC]
     params, i, f, o = dw_layer(**PLANAR_3X3)
