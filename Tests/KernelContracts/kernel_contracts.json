@@ -8695,7 +8695,7 @@
     {
       "name": "arm_elementwise_mul_acc_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3882,
+      "line": 3895,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -8715,7 +8715,7 @@
     {
       "name": "arm_elementwise_mul_s16_batch_offset",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3855,
+      "line": 3868,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -8733,7 +8733,7 @@
     {
       "name": "arm_elementwise_mul_s16_s8",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3829,
+      "line": 3842,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -8786,7 +8786,7 @@
     {
       "name": "arm_nn_depthwise_conv_nt_t_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 1954,
+      "line": 1967,
       "guards": [],
       "returns": "int16_t *",
       "params": [
@@ -8805,7 +8805,7 @@
     {
       "name": "arm_nn_depthwise_conv_nt_t_s4",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 1918,
+      "line": 1931,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -8850,7 +8850,7 @@
     {
       "name": "arm_nn_depthwise_conv_s16_mve",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3468,
+      "line": 3481,
       "guards": ["defined(ARM_MATH_MVEI)", "!defined(ARM_MATH_AUTOVECTORIZE)"],
       "returns": "bool",
       "params": [
@@ -8888,7 +8888,7 @@
     {
       "name": "arm_nn_depthwise_conv_s8_planar",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 1881,
+      "line": 1894,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -8907,7 +8907,7 @@
     {
       "name": "arm_nn_depthwise_conv_s8_planar_bytes",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 1856,
+      "line": 1869,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -8920,7 +8920,7 @@
     {
       "name": "arm_nn_lstm_calculate_gate_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3746,
+      "line": 3759,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -8935,7 +8935,7 @@
     {
       "name": "arm_nn_lstm_calculate_gate_s8_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3725,
+      "line": 3738,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -8950,7 +8950,7 @@
     {
       "name": "arm_nn_lstm_step_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3704,
+      "line": 3717,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -8965,7 +8965,7 @@
     {
       "name": "arm_nn_lstm_step_s8",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3680,
+      "line": 3693,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -9034,7 +9034,7 @@
     {
       "name": "arm_nn_mat_mult_kernel_row_offset_s8_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 2621,
+      "line": 2634,
       "guards": [],
       "returns": "int8_t *",
       "params": [
@@ -9076,7 +9076,7 @@
     {
       "name": "arm_nn_mat_mult_kernel_s4_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 2547,
+      "line": 2560,
       "guards": [],
       "returns": "int8_t *",
       "params": [
@@ -9096,7 +9096,7 @@
     {
       "name": "arm_nn_mat_mult_kernel_s8_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 2581,
+      "line": 2594,
       "guards": [],
       "returns": "int8_t *",
       "params": [
@@ -9274,7 +9274,7 @@
     {
       "name": "arm_nn_softmax_common_s8",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 2650,
+      "line": 2663,
       "guards": [],
       "returns": "void",
       "params": [
@@ -9291,7 +9291,7 @@
     {
       "name": "arm_nn_transpose_conv_row_s8_s32",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 1990,
+      "line": 2003,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -9315,7 +9315,7 @@
     {
       "name": "arm_nn_vec_mat_mul_result_acc_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3802,
+      "line": 3815,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -9334,7 +9334,7 @@
     {
       "name": "arm_nn_vec_mat_mul_result_acc_s8_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3772,
+      "line": 3785,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [

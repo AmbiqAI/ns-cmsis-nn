@@ -595,7 +595,8 @@ arm_cmsis_nn_status arm_depthwise_conv_s8_opt_3x3_c64_s1(const cmsis_nn_context 
     (void)bias_dims;
     (void)bias;
 #if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
-    if (!arm_depthwise_conv_s8_opt_3x3_c64_s1_supported(dw_conv_params, input_dims, filter_dims, output_dims))
+    /* dw3_s8() evaluates the rest of arm_depthwise_conv_s8_opt_3x3_c64_s1_supported() */
+    if (input_dims->c != 64 || dw_conv_params->stride.h != 1)
     {
         return ARM_CMSIS_NN_NO_IMPL_ERROR;
     }

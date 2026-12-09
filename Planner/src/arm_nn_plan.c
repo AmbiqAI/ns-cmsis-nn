@@ -184,9 +184,7 @@ static arm_nn_plan_status check_dw_opt_channelwise_limits(const arm_nn_plan_targ
     {
         return ARM_NN_PLAN_E_RANGE;
     }
-    /* MVE passes the tap count of each block of four output pixels to a helper as uint16_t */
-    if (target->isa == ARM_NN_PLAN_ISA_MVE && (int64_t)output_dims->w * output_dims->h >= 4 &&
-        (int64_t)filter_dims->w * filter_dims->h > UINT16_MAX)
+    if (target->isa == ARM_NN_PLAN_ISA_MVE && arm_nn_dw_opt_s8_mve_taps_invalid(filter_dims, output_dims))
     {
         return ARM_NN_PLAN_E_RANGE;
     }
@@ -375,6 +373,22 @@ static int32_t dw_opt_scratch_bytes(const arm_nn_plan_target *target,
     }
 }
 
+/* arm_depthwise_conv_s8_opt_channelwise() returns ARM_CMSIS_NN_ARG_ERROR for ch_mult != 1 or dilation.h != 1 on every
+   build; ctx_bytes is its scratch on the target. */
+static arm_nn_plan_status check_dw_opt_layer(const arm_nn_plan_target *target,
+                                             const cmsis_nn_dw_conv_params *dw_conv_params,
+                                             const cmsis_nn_dims *input_dims,
+                                             const cmsis_nn_dims *filter_dims,
+                                             int32_t *ctx_bytes)
+{
+    if (dw_conv_params->ch_mult != 1 || dw_conv_params->dilation.h != 1)
+    {
+        return ARM_NN_PLAN_E_SHAPE;
+    }
+    *ctx_bytes = dw_opt_scratch_bytes(target, input_dims, filter_dims);
+    return *ctx_bytes < 0 ? ARM_NN_PLAN_E_RANGE : ARM_NN_PLAN_OK;
+}
+
 arm_nn_plan_status arm_nn_plan_depthwise_conv_s8_opt(const arm_nn_plan_target *target,
                                                      const cmsis_nn_dw_conv_params *dw_conv_params,
                                                      const cmsis_nn_dims *input_dims,
@@ -389,17 +403,9 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_s8_opt(const arm_nn_plan_target *t
     }
     PLAN_TRY(check_target(target));
     PLAN_TRY(check_dw_layer(dw_conv_params, input_dims, filter_dims, output_dims));
-    /* arm_depthwise_conv_s8_opt_channelwise() returns ARM_CMSIS_NN_ARG_ERROR for these on every build. */
-    if (dw_conv_params->ch_mult != 1 || dw_conv_params->dilation.h != 1)
-    {
-        return ARM_NN_PLAN_E_SHAPE;
-    }
+    int32_t ctx_bytes;
+    PLAN_TRY(check_dw_opt_layer(target, dw_conv_params, input_dims, filter_dims, &ctx_bytes));
     if (ctx_size < 0)
-    {
-        return ARM_NN_PLAN_E_RANGE;
-    }
-    const int32_t ctx_bytes = dw_opt_scratch_bytes(target, input_dims, filter_dims);
-    if (ctx_bytes < 0)
     {
         return ARM_NN_PLAN_E_RANGE;
     }
@@ -454,13 +460,13 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_s8_entry(const arm_nn_plan_target 
     if (strcmp(implementation_id, "depthwise_conv_3x3_s8") == 0)
     {
         /* The kernel rejects only C_IN != C_OUT, padding.w > 1 and another filter size, and assumes the rest of the
-           wrapper's conv_3x3 route: one batch, padding.h <= 1 and no dilation. */
+           conv_3x3 route of the wrapper's non-MVE selector. */
         if (dw_conv_params->ch_mult != 1 || filter_dims->w != 3 || filter_dims->h != 3 || dw_conv_params->padding.w > 1)
         {
             return ARM_NN_PLAN_E_SHAPE;
         }
-        if (input_dims->n != 1 || dw_conv_params->padding.h > 1 || dw_conv_params->dilation.w != 1 ||
-            dw_conv_params->dilation.h != 1)
+        if (arm_nn_plan_route_dw_conv_s8_scalar(dw_conv_params, input_dims, filter_dims, output_dims) !=
+            ARM_NN_DW_CONV_S8_ROUTE_3X3)
         {
             return ARM_NN_PLAN_E_UNSUPPORTED;
         }
@@ -487,15 +493,7 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_s8_entry(const arm_nn_plan_target 
     else if (strcmp(implementation_id, "depthwise_conv_s8_opt_planar") == 0 ||
              strcmp(implementation_id, "depthwise_conv_s8_opt_channelwise") == 0)
     {
-        if (dw_conv_params->ch_mult != 1 || dw_conv_params->dilation.h != 1)
-        {
-            return ARM_NN_PLAN_E_SHAPE;
-        }
-        ctx_bytes = dw_opt_scratch_bytes(target, input_dims, filter_dims);
-        if (ctx_bytes < 0)
-        {
-            return ARM_NN_PLAN_E_RANGE;
-        }
+        PLAN_TRY(check_dw_opt_layer(target, dw_conv_params, input_dims, filter_dims, &ctx_bytes));
         if (strcmp(implementation_id, "depthwise_conv_s8_opt_planar") == 0)
         {
             /* The entry returns ARM_CMSIS_NN_NO_IMPL_ERROR off MVE, and on MVE for a layer outside the planar rule. */
