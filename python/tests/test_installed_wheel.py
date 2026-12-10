@@ -10,6 +10,8 @@ import pytest
 from ns_cmsis_nn_contracts import Target, bundled_root, open_planner
 from ns_cmsis_nn_contracts.bundle import DISTRIBUTION
 
+from conftest import licence_files
+
 REQUIRED = os.environ.get("NS_CMSIS_NN_REQUIRE_BUNDLE") == "1"
 pytestmark = pytest.mark.skipif(bundled_root() is None and not REQUIRED, reason="not a release wheel install")
 
@@ -28,3 +30,9 @@ def test_installed_wheel_plans_without_a_compiler(toolchain, monkeypatch):
     packed = planner.fully_connected_wrapper_s8(Target("mve"), input_dims=(1, 1, 1, 24), filter_dims=(24, 1, 1, 5),
                                                 output_dims=(1, 1, 1, 5), per_channel=True)
     assert packed.implementation is not None
+
+
+def test_installed_wheel_carries_the_licence_files():
+    shipped = {str(path) for path in metadata.files(DISTRIBUTION) or [] if ".dist-info/licenses/" in str(path)}
+    for name in licence_files(bundled_root()):
+        assert any(path.endswith(f".dist-info/licenses/{name}") for path in shipped), (name, sorted(shipped))

@@ -80,7 +80,7 @@ heliaCORE ships under two license files:
 
 | File | Applies to | SPDX |
 |---|---|---|
-| [`LICENSE`](LICENSE) | The fork as a whole — restricted to use on Ambiq CPUs | `LicenseRef-Ambiq-Apollo-SDK` |
+| [`LICENSE`](LICENSE) | The fork as a whole — production use restricted to Ambiq CPUs | `LicenseRef-Ambiq-Apollo-SDK` |
 | [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt) | Files originating from upstream Arm CMSIS-NN | `Apache-2.0` |
 
 Per-file copyright and license is declared via SPDX headers. The upstream

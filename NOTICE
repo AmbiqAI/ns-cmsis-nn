@@ -34,8 +34,10 @@ Two licenses apply across this repository:
   SPDX identifier: `Apache-2.0`.
 
 * New files authored by Ambiq for this fork are distributed under the
-  Ambiq Apollo SDK License, which restricts use to software running on
-  Ambiq-manufactured CPUs. See LICENSE in the repository root.
+  Ambiq Apollo SDK License, which restricts production and commercial
+  deployment to Ambiq-manufactured CPUs and permits development, testing,
+  CI, emulation and simulation on other CPUs. See LICENSE in the
+  repository root.
   SPDX identifier: `LicenseRef-Ambiq-Apollo-SDK`.
 
 When this repository is distributed as a whole, the Ambiq Apollo SDK

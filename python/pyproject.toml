@@ -9,6 +9,9 @@ dynamic = ["version"]
 description = "Reader of an ns-cmsis-nn checkout's kernel contracts: signature export, implementation manifest and host planner"
 requires-python = ">=3.9"
 license = "LicenseRef-Ambiq-Apollo-SDK"
+# Copies of the repository's licence files (python/tests/test_license_files.py keeps them identical): a wheel's
+# dist-info/licenses/ can only take files from inside this directory.
+license-files = ["LICENSE", "NOTICE", "LICENSES/*.txt"]
 dependencies = []
 
 [tool.setuptools]
