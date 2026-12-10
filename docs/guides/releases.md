@@ -103,6 +103,10 @@ or `fix!:` (or add a `BREAKING CHANGE:` footer), so it releases as a new major
 version. A smaller buffer, a newly accepted layer or a new kernel is not
 breaking.
 
+A call whose output never matched the reference computation is not covered:
+making the kernel reject it or the planner refuse its layer is a fix, not a
+breaking change.
+
 ## What's in a release
 
 Every GitHub Release contains:
