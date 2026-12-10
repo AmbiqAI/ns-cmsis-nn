@@ -8,11 +8,14 @@ from importlib import metadata
 import pytest
 
 from ns_cmsis_nn_contracts import Target, bundled_root, open_planner
-from ns_cmsis_nn_contracts.bundle import DISTRIBUTION
+from ns_cmsis_nn_contracts.bundle import DEV_SUFFIX, DISTRIBUTION
 
 from conftest import licence_files
 
 REQUIRED = os.environ.get("NS_CMSIS_NN_REQUIRE_BUNDLE") == "1"
+# Set by the wheel build: only a release build carries the release version. Unset, open_planner()'s own version
+# check is the only one.
+RELEASE = os.environ.get("NS_CMSIS_NN_CONTRACTS_RELEASE")
 pytestmark = pytest.mark.skipif(bundled_root() is None and not REQUIRED, reason="not a release wheel install")
 
 
@@ -22,7 +25,9 @@ def test_installed_wheel_plans_without_a_compiler(toolchain, monkeypatch):
     monkeypatch.setenv("PATH", "")
     monkeypatch.setenv("CC", "/nonexistent/cc")
     planner = open_planner(toolchain=toolchain)
-    assert planner.implementations.library_version == metadata.version(DISTRIBUTION)
+    release = planner.implementations.library_version
+    if RELEASE is not None:
+        assert metadata.version(DISTRIBUTION) == (release if RELEASE == "1" else release + DEV_SUFFIX)
     for target in (Target("scalar"), Target("dsp"), Target("mve"), Target("mve", single_rounding=True)):
         plan = planner.depthwise_conv_wrapper_s8(target, input_dims=(1, 7, 9, 13), filter_dims=(1, 3, 3, 13),
                                                  output_dims=(1, 7, 9, 13), ch_mult=1, padding=(1, 1))

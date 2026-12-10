@@ -22,6 +22,8 @@ BUNDLE = Path(__file__).resolve().parent / "_bundle"
 LIBRARY_DIR = Path("Planner") / "lib"
 INDEX = "bundle.json"
 LICENSES = ("LICENSE", "NOTICE", "LICENSES")
+# The version suffix of a build that is not a release (setup.py): its bundle and manifest name the last release.
+DEV_SUFFIX = ".post0.dev0"
 
 
 def library_name(toolchain: str) -> str:
@@ -69,7 +71,8 @@ def check_version(root: Path, library_version: str) -> None:
         installed = metadata.version(DISTRIBUTION)
     except metadata.PackageNotFoundError:
         raise PlannerError(f"{root}: a bundle outside an installed {DISTRIBUTION}; reinstall the wheel") from None
-    if not (index["library_version"] == library_version == installed):
+    if not (index["library_version"] == library_version and installed in (library_version,
+                                                                         library_version + DEV_SUFFIX)):
         raise PlannerError(f"{root}: bundle {index['library_version']}, manifest {library_version}, installed "
                            f"{DISTRIBUTION} {installed}; reinstall the wheel")
     if index["planner_abi"] != ABI_VERSION:
