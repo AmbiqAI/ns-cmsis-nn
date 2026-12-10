@@ -17,7 +17,11 @@ A plan stays valid on later releases of the same major version, from the first r
   depend on it at compile time; a plan for another toolchain returns `ARM_NN_PLAN_E_TARGET`.
 - Covered so far: `arm_depthwise_conv_wrapper_s8`, `arm_depthwise_conv_s8_opt` (planar or channelwise for a given
   `ctx->size`), `arm_fully_connected_wrapper_s8`, `arm_fully_connected_per_channel_packed_s8` and `arm_avgpool_s8` /
-  `arm_max_pool_s8`.
+  `arm_max_pool_s8`. A caller that picks the kernel itself plans a direct call by manifest implementation id:
+  `arm_nn_plan_depthwise_conv_s8_entry` (the generic, 3x3, channelwise, planar and both opt_3x3 entries) and
+  `arm_nn_plan_fully_connected_s8_entry` (`arm_fully_connected_s8`, `arm_fully_connected_per_channel_s8`). Each
+  applies the entry's own gate (`arm_depthwise_conv_s8_opt_3x3_supported()`, `..._c64_s1_supported()`,
+  `arm_depthwise_conv_s8_opt_planar_supported()`) and the limits past which it rejects or miscomputes a layer.
 - `arm_nn_plan_buffer_bytes` answers every buffer `size_query` in `Tests/KernelContracts/kernel_implementations.json`
   for a target ISA, with the library's own query; a new query in the manifest needs an entry there.
 

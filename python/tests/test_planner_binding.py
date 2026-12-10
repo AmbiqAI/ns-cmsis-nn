@@ -607,3 +607,81 @@ def test_a_route_without_a_readable_constant_fails_closed(tree, tmp_path, edit, 
                                            output_dims=(1, 1, 1, 4), per_channel=True)
     with pytest.raises(PlannerError, match="cannot be read"):
         route_enums(tmp_path / "nowhere")
+
+
+DW_ENTRY_LAYERS = [
+    dict(input_dims=(1, 8, 8, 16), filter_dims=(1, 3, 3, 16), output_dims=(1, 8, 8, 16), ch_mult=1, padding=(1, 1)),
+    dict(input_dims=(1, 8, 8, 64), filter_dims=(1, 3, 3, 64), output_dims=(1, 8, 8, 64), ch_mult=1, padding=(1, 1)),
+    dict(input_dims=(1, 10, 10, 8), filter_dims=(1, 3, 3, 8), output_dims=(1, 8, 8, 8), ch_mult=1),
+    dict(input_dims=(2, 6, 6, 8), filter_dims=(1, 3, 3, 24), output_dims=(2, 4, 4, 24), ch_mult=3),
+]
+
+
+@pytest.mark.parametrize("target", TARGETS, ids=str)
+def test_entry_plans_resolve_to_their_implementation_and_its_size_query(planner, target, implementations):
+    """Every depthwise and fully connected entry plan names the implementation asked for, and its ctx_bytes is the
+    manifest's ctx size query for the target."""
+    planned = set()
+    for impl in implementations.implementations.values():
+        if impl.entry in ("arm_depthwise_conv_s8_opt", "arm_depthwise_conv_wrapper_s8") or \
+                not impl.id.startswith("depthwise_conv"):
+            continue
+        for layer in DW_ENTRY_LAYERS:
+            try:
+                plan = planner.depthwise_conv_s8_entry(target, impl.id, **layer)
+            except PlanRefused:
+                continue
+            planned.add(impl.id)
+            assert plan.implementation is impl and plan.kernel == impl.entry and plan.route is None
+            ctx = next(buffer for buffer in impl.buffers if buffer.param == "ctx")
+            if ctx.size_query is None:
+                assert plan.ctx_bytes == 0
+            else:
+                operands = {"input_dims": layer["input_dims"], "filter_dims": layer["filter_dims"]}
+                operands = {k: v for k, v in operands.items() if k in {r.split(".")[0] for r in ctx.size_args.values()}}
+                assert plan.ctx_bytes == planner.buffer_bytes(target, impl.id, ctx.name, **operands)
+    expected = {"depthwise_conv_s8", "depthwise_conv_3x3_s8", "depthwise_conv_s8_opt_channelwise"}
+    if target.isa == "mve":
+        expected |= {"depthwise_conv_s8_opt_planar"}
+        if not target.autovectorize:
+            expected |= {"depthwise_conv_s8_opt_3x3", "depthwise_conv_s8_opt_3x3_c64_s1"}
+    assert planned == expected
+    for impl_id in ("fully_connected_s8", "fully_connected_per_channel_s8"):
+        plan = planner.fully_connected_s8_entry(target, impl_id, input_dims=(1, 1, 1, 40), filter_dims=(40, 1, 1, 10),
+                                                output_dims=(1, 1, 1, 10))
+        assert plan.implementation is implementations.require(impl_id) and plan.route is None
+        assert plan.ctx_bytes == planner.buffer_bytes(target, impl_id, "kernel_sums", filter_dims=(40, 1, 1, 10))
+
+
+def test_entry_refusals(planner):
+    layer = DW_ENTRY_LAYERS[0]
+    with pytest.raises(PlanRefused, match="unsupported"):
+        planner.depthwise_conv_s8_entry(Target("dsp"), "depthwise_conv_s8_opt_3x3", **layer)
+    with pytest.raises(PlanRefused, match="unsupported"):
+        planner.depthwise_conv_s8_entry(Target("mve"), "no_such_kernel", **layer)
+    with pytest.raises(PlanRefused, match="shape"):
+        planner.fully_connected_s8_entry(Target("mve"), "fully_connected_s8", input_dims=(1, 1, 1, 40),
+                                         filter_dims=(41, 1, 1, 10), output_dims=(1, 1, 1, 10))
+
+
+class _LibraryBeforeTheEntryPlans:
+    """A planner library from before the direct-entry plans: every other symbol resolves."""
+
+    def __getattr__(self, name):
+        if name in ("arm_nn_plan_depthwise_conv_s8_entry", "arm_nn_plan_fully_connected_s8_entry"):
+            raise AttributeError(name)
+        fn = type("Fn", (), {})()
+        self.__dict__[name] = fn
+        return fn
+
+
+def test_a_library_without_the_entry_plans_opens_and_names_the_missing_call():
+    planner = Planner.__new__(Planner)
+    planner._lib, planner.toolchain = _LibraryBeforeTheEntryPlans(), "gcc"
+    planner._bind()
+    with pytest.raises(PlannerError, match="arm_nn_plan_depthwise_conv_s8_entry is not in this planner library"):
+        planner.depthwise_conv_s8_entry(Target("mve"), "depthwise_conv_s8", input_dims=(1, 3, 3, 8),
+                                        filter_dims=(1, 3, 3, 8), output_dims=(1, 1, 1, 8), ch_mult=1)
+    with pytest.raises(PlannerError, match="arm_nn_plan_fully_connected_s8_entry is not in this planner library"):
+        planner.fully_connected_s8_entry(Target("mve"), "fully_connected_s8", input_dims=(1, 1, 1, 8),
+                                         filter_dims=(8, 1, 1, 4), output_dims=(1, 1, 1, 4))

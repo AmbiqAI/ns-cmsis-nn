@@ -1764,6 +1764,19 @@ __STATIC_FORCEINLINE int32_t arm_nn_depthwise_s16_tap_index_invalid(const cmsis_
 }
 
 /**
+ * @brief Whether the MVE kernel of arm_depthwise_conv_s8_opt_channelwise() would wrap its tap count: each block of
+ *        four output pixels passes the filter's W * H to a helper as uint16_t.
+ * @param[in]      filter_dims     Filter tensor dimensions. Format: [1, H, W, C_OUT]
+ * @param[in]      output_dims     Output tensor dimensions. Format: [N, H, W, C_OUT]
+ * @return         1 when the count could wrap, 0 otherwise.
+ */
+__STATIC_FORCEINLINE int32_t arm_nn_dw_opt_s8_mve_taps_invalid(const cmsis_nn_dims *filter_dims,
+                                                               const cmsis_nn_dims *output_dims)
+{
+    return (int64_t)output_dims->w * output_dims->h >= 4 && (int64_t)filter_dims->w * filter_dims->h > UINT16_MAX;
+}
+
+/**
  * @brief Whether the int32_t index arithmetic of the s16 depthwise kernels could overflow for a layer: the MVE kernel
  *        shared by arm_depthwise_conv_s16() and arm_depthwise_conv_fast_s16(), and the DSP kernel of the latter.
  *        Every dimension, ch_mult, padding, stride and dilation must be in [0, INT32_MAX / 4], so a sum of four of

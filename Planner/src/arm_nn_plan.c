@@ -184,7 +184,28 @@ static arm_nn_plan_status check_dw_opt_channelwise_limits(const arm_nn_plan_targ
     {
         return ARM_NN_PLAN_E_RANGE;
     }
+    if (target->isa == ARM_NN_PLAN_ISA_MVE && arm_nn_dw_opt_s8_mve_taps_invalid(filter_dims, output_dims))
+    {
+        return ARM_NN_PLAN_E_RANGE;
+    }
     return ARM_NN_PLAN_OK;
+}
+
+/* The path arm_depthwise_conv_s8_opt() takes on the target with a ctx of ctx_size bytes. */
+static int32_t dw_opt_route(const arm_nn_plan_target *target,
+                            const cmsis_nn_dw_conv_params *dw_conv_params,
+                            const cmsis_nn_dims *input_dims,
+                            const cmsis_nn_dims *filter_dims,
+                            const cmsis_nn_dims *output_dims,
+                            int32_t ctx_size)
+{
+    if (target->isa != ARM_NN_PLAN_ISA_MVE)
+    {
+        return arm_nn_plan_route_dw_opt_s8_scalar(dw_conv_params, input_dims, filter_dims, output_dims, ctx_size);
+    }
+    return target->autovectorize
+        ? arm_nn_plan_route_dw_opt_s8_mve_autovec(dw_conv_params, input_dims, filter_dims, output_dims, ctx_size)
+        : arm_nn_plan_route_dw_opt_s8_mve(dw_conv_params, input_dims, filter_dims, output_dims, ctx_size);
 }
 
 /* arm_depthwise_conv_to_conv_s8() runs arm_convolve_wrapper_s8() on the layer as a convolution of one input channel:
@@ -313,8 +334,12 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_wrapper_s8(const arm_nn_plan_targe
     switch (route)
     {
     case ARM_NN_DW_CONV_S8_ROUTE_OPT:
-        /* Within the wrapper's gate the planar path never declines, so a channelwise limit is the only refusal. */
-        PLAN_TRY(check_dw_opt_channelwise_limits(target, dw_conv_params, input_dims, filter_dims, output_dims));
+        /* The opt kernel runs planar or channelwise with the wrapper's buffer; only channelwise has these limits. */
+        if (dw_opt_route(target, dw_conv_params, input_dims, filter_dims, output_dims, ctx_bytes) !=
+            ARM_NN_DW_OPT_S8_ROUTE_PLANAR)
+        {
+            PLAN_TRY(check_dw_opt_channelwise_limits(target, dw_conv_params, input_dims, filter_dims, output_dims));
+        }
         PLAN_TRY(check_weight_sums(target, output_dims));
         break;
     case ARM_NN_DW_CONV_S8_ROUTE_GENERIC:
@@ -348,6 +373,22 @@ static int32_t dw_opt_scratch_bytes(const arm_nn_plan_target *target,
     }
 }
 
+/* arm_depthwise_conv_s8_opt_channelwise() returns ARM_CMSIS_NN_ARG_ERROR for ch_mult != 1 or dilation.h != 1 on every
+   build; ctx_bytes is its scratch on the target. */
+static arm_nn_plan_status check_dw_opt_layer(const arm_nn_plan_target *target,
+                                             const cmsis_nn_dw_conv_params *dw_conv_params,
+                                             const cmsis_nn_dims *input_dims,
+                                             const cmsis_nn_dims *filter_dims,
+                                             int32_t *ctx_bytes)
+{
+    if (dw_conv_params->ch_mult != 1 || dw_conv_params->dilation.h != 1)
+    {
+        return ARM_NN_PLAN_E_SHAPE;
+    }
+    *ctx_bytes = dw_opt_scratch_bytes(target, input_dims, filter_dims);
+    return *ctx_bytes < 0 ? ARM_NN_PLAN_E_RANGE : ARM_NN_PLAN_OK;
+}
+
 arm_nn_plan_status arm_nn_plan_depthwise_conv_s8_opt(const arm_nn_plan_target *target,
                                                      const cmsis_nn_dw_conv_params *dw_conv_params,
                                                      const cmsis_nn_dims *input_dims,
@@ -362,27 +403,15 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_s8_opt(const arm_nn_plan_target *t
     }
     PLAN_TRY(check_target(target));
     PLAN_TRY(check_dw_layer(dw_conv_params, input_dims, filter_dims, output_dims));
-    /* arm_depthwise_conv_s8_opt_channelwise() returns ARM_CMSIS_NN_ARG_ERROR for these on every build. */
-    if (dw_conv_params->ch_mult != 1 || dw_conv_params->dilation.h != 1)
-    {
-        return ARM_NN_PLAN_E_SHAPE;
-    }
+    int32_t ctx_bytes;
+    PLAN_TRY(check_dw_opt_layer(target, dw_conv_params, input_dims, filter_dims, &ctx_bytes));
     if (ctx_size < 0)
-    {
-        return ARM_NN_PLAN_E_RANGE;
-    }
-    const int32_t ctx_bytes = dw_opt_scratch_bytes(target, input_dims, filter_dims);
-    if (ctx_bytes < 0)
     {
         return ARM_NN_PLAN_E_RANGE;
     }
     PLAN_TRY(check_weight_sums(target, output_dims));
 
-    const int32_t route = target->isa == ARM_NN_PLAN_ISA_MVE
-        ? (target->autovectorize
-               ? arm_nn_plan_route_dw_opt_s8_mve_autovec(dw_conv_params, input_dims, filter_dims, output_dims, ctx_size)
-               : arm_nn_plan_route_dw_opt_s8_mve(dw_conv_params, input_dims, filter_dims, output_dims, ctx_size))
-        : arm_nn_plan_route_dw_opt_s8_scalar(dw_conv_params, input_dims, filter_dims, output_dims, ctx_size);
+    const int32_t route = dw_opt_route(target, dw_conv_params, input_dims, filter_dims, output_dims, ctx_size);
     if (route == ARM_NN_DW_OPT_S8_ROUTE_PLANAR)
     {
         return write_plan(
@@ -407,6 +436,115 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_s8_opt(const arm_nn_plan_target *t
                       0);
 }
 
+arm_nn_plan_status arm_nn_plan_depthwise_conv_s8_entry(const arm_nn_plan_target *target,
+                                                       const char *implementation_id,
+                                                       const cmsis_nn_dw_conv_params *dw_conv_params,
+                                                       const cmsis_nn_dims *input_dims,
+                                                       const cmsis_nn_dims *filter_dims,
+                                                       const cmsis_nn_dims *output_dims,
+                                                       arm_nn_plan_result *plan)
+{
+    if (implementation_id == NULL || dw_conv_params == NULL || plan == NULL)
+    {
+        return ARM_NN_PLAN_E_NULL;
+    }
+    PLAN_TRY(check_target(target));
+    PLAN_TRY(check_dw_layer(dw_conv_params, input_dims, filter_dims, output_dims));
+    const int32_t mve = target->isa == ARM_NN_PLAN_ISA_MVE;
+
+    if (strcmp(implementation_id, "depthwise_conv_s8") == 0)
+    {
+        PLAN_TRY(check_dw_generic_limits(dw_conv_params, input_dims, filter_dims, output_dims));
+        return write_plan(plan, "arm_depthwise_conv_s8", NULL, -1, 0, ARM_NN_PLAN_CTX_SCRATCH, 0);
+    }
+    if (strcmp(implementation_id, "depthwise_conv_3x3_s8") == 0)
+    {
+        /* The kernel rejects only C_IN != C_OUT, padding.w > 1 and another filter size, and assumes the rest of the
+           conv_3x3 route of the wrapper's non-MVE selector. */
+        if (dw_conv_params->ch_mult != 1 || filter_dims->w != 3 || filter_dims->h != 3 || dw_conv_params->padding.w > 1)
+        {
+            return ARM_NN_PLAN_E_SHAPE;
+        }
+        if (arm_nn_plan_route_dw_conv_s8_scalar(dw_conv_params, input_dims, filter_dims, output_dims) !=
+            ARM_NN_DW_CONV_S8_ROUTE_3X3)
+        {
+            return ARM_NN_PLAN_E_UNSUPPORTED;
+        }
+        return write_plan(plan, "arm_depthwise_conv_3x3_s8", NULL, -1, 0, ARM_NN_PLAN_CTX_SCRATCH, 0);
+    }
+
+    /* The opt entries: ch_mult 1 and no vertical dilation on every build, and the weight sums MVE reads. */
+    const char *kernel;
+    int32_t ctx_bytes;
+    if (strcmp(implementation_id, "depthwise_conv_s8_opt_3x3") == 0 ||
+        strcmp(implementation_id, "depthwise_conv_s8_opt_3x3_c64_s1") == 0)
+    {
+        const int32_t c64_s1 = strcmp(implementation_id, "depthwise_conv_s8_opt_3x3_c64_s1") == 0;
+        if (!mve || target->autovectorize ||
+            !(c64_s1
+                  ? arm_depthwise_conv_s8_opt_3x3_c64_s1_supported(dw_conv_params, input_dims, filter_dims, output_dims)
+                  : arm_depthwise_conv_s8_opt_3x3_supported(dw_conv_params, input_dims, filter_dims, output_dims)))
+        {
+            return ARM_NN_PLAN_E_UNSUPPORTED;
+        }
+        kernel = c64_s1 ? "arm_depthwise_conv_s8_opt_3x3_c64_s1" : "arm_depthwise_conv_s8_opt_3x3";
+        ctx_bytes = arm_depthwise_conv_s8_opt_3x3_get_buffer_size(input_dims);
+    }
+    else if (strcmp(implementation_id, "depthwise_conv_s8_opt_planar") == 0 ||
+             strcmp(implementation_id, "depthwise_conv_s8_opt_channelwise") == 0)
+    {
+        PLAN_TRY(check_dw_opt_layer(target, dw_conv_params, input_dims, filter_dims, &ctx_bytes));
+        if (strcmp(implementation_id, "depthwise_conv_s8_opt_planar") == 0)
+        {
+            /* The entry returns ARM_CMSIS_NN_NO_IMPL_ERROR off MVE, and on MVE for a layer outside the planar rule. */
+            if (!mve ||
+                !arm_depthwise_conv_s8_opt_planar_supported(dw_conv_params, input_dims, filter_dims, output_dims))
+            {
+                return ARM_NN_PLAN_E_UNSUPPORTED;
+            }
+            kernel = "arm_depthwise_conv_s8_opt_planar";
+        }
+        else
+        {
+            /* The kernel accepts any dilation.w, but only the 1-D dilation the wrapper routes to it is verified. */
+            if (!arm_nn_dw_conv_opt_dilation_supported(dw_conv_params, input_dims, filter_dims, output_dims))
+            {
+                return ARM_NN_PLAN_E_UNSUPPORTED;
+            }
+            PLAN_TRY(check_dw_opt_channelwise_limits(target, dw_conv_params, input_dims, filter_dims, output_dims));
+            kernel = "arm_depthwise_conv_s8_opt_channelwise";
+        }
+    }
+    else
+    {
+        return ARM_NN_PLAN_E_UNSUPPORTED;
+    }
+    PLAN_TRY(check_weight_sums(target, output_dims));
+    return write_plan(plan, kernel, NULL, -1, ctx_bytes, ARM_NN_PLAN_CTX_SCRATCH, 0);
+}
+
+/* The dims of a fully connected call: accumulation depth H * W * C_IN rows of a filter with C_OUT columns. */
+static arm_nn_plan_status
+check_fc_layer(const cmsis_nn_dims *input_dims, const cmsis_nn_dims *filter_dims, const cmsis_nn_dims *output_dims)
+{
+    PLAN_TRY(check_dims(input_dims));
+    PLAN_TRY(check_nc_dims(filter_dims));
+    PLAN_TRY(check_nc_dims(output_dims));
+    const int64_t accumulation = (int64_t)input_dims->h * input_dims->w * input_dims->c;
+    if (accumulation != filter_dims->n || output_dims->c != filter_dims->c || output_dims->n != input_dims->n)
+    {
+        return ARM_NN_PLAN_E_SHAPE;
+    }
+    return ARM_NN_PLAN_OK;
+}
+
+/* The MVE kernels read precomputed kernel sums from ctx; the other builds add the bias themselves. */
+static int32_t fc_s8_ctx_bytes(const arm_nn_plan_target *target, const cmsis_nn_dims *filter_dims)
+{
+    return target->isa == ARM_NN_PLAN_ISA_MVE ? arm_fully_connected_s8_get_buffer_size_mve(filter_dims)
+                                              : arm_fully_connected_s8_get_buffer_size_dsp(filter_dims);
+}
+
 arm_nn_plan_status arm_nn_plan_fully_connected_wrapper_s8(const arm_nn_plan_target *target,
                                                           const cmsis_nn_quant_params *quant_params,
                                                           const cmsis_nn_dims *input_dims,
@@ -419,14 +557,7 @@ arm_nn_plan_status arm_nn_plan_fully_connected_wrapper_s8(const arm_nn_plan_targ
         return ARM_NN_PLAN_E_NULL;
     }
     PLAN_TRY(check_target(target));
-    PLAN_TRY(check_dims(input_dims));
-    PLAN_TRY(check_nc_dims(filter_dims));
-    PLAN_TRY(check_nc_dims(output_dims));
-    const int64_t accumulation = (int64_t)input_dims->h * input_dims->w * input_dims->c;
-    if (accumulation != filter_dims->n || output_dims->c != filter_dims->c || output_dims->n != input_dims->n)
-    {
-        return ARM_NN_PLAN_E_SHAPE;
-    }
+    PLAN_TRY(check_fc_layer(input_dims, filter_dims, output_dims));
 
     int32_t route;
     switch (target->isa)
@@ -439,18 +570,37 @@ arm_nn_plan_status arm_nn_plan_fully_connected_wrapper_s8(const arm_nn_plan_targ
         route = arm_nn_plan_route_fc_s8_scalar(quant_params);
         break;
     }
-    /* The MVE kernels read precomputed kernel sums from ctx; the other legs add the bias themselves. */
-    const int32_t ctx_bytes = target->isa == ARM_NN_PLAN_ISA_MVE
-        ? arm_fully_connected_s8_get_buffer_size_mve(filter_dims)
-        : arm_fully_connected_s8_get_buffer_size_dsp(filter_dims);
     return write_plan(
         plan,
         route == ARM_NN_FC_S8_ROUTE_PER_CHANNEL ? "arm_fully_connected_per_channel_s8" : "arm_fully_connected_s8",
         route == ARM_NN_FC_S8_ROUTE_PER_CHANNEL ? "fc_wrapper_s8:per_channel" : "fc_wrapper_s8:per_tensor",
         route,
-        ctx_bytes,
+        fc_s8_ctx_bytes(target, filter_dims),
         ARM_NN_PLAN_CTX_KERNEL_SUMS,
         0);
+}
+
+arm_nn_plan_status arm_nn_plan_fully_connected_s8_entry(const arm_nn_plan_target *target,
+                                                        const char *implementation_id,
+                                                        const cmsis_nn_dims *input_dims,
+                                                        const cmsis_nn_dims *filter_dims,
+                                                        const cmsis_nn_dims *output_dims,
+                                                        arm_nn_plan_result *plan)
+{
+    if (implementation_id == NULL || plan == NULL)
+    {
+        return ARM_NN_PLAN_E_NULL;
+    }
+    PLAN_TRY(check_target(target));
+    PLAN_TRY(check_fc_layer(input_dims, filter_dims, output_dims));
+    const char *kernel = strcmp(implementation_id, "fully_connected_s8") == 0 ? "arm_fully_connected_s8"
+        : strcmp(implementation_id, "fully_connected_per_channel_s8") == 0    ? "arm_fully_connected_per_channel_s8"
+                                                                              : NULL;
+    if (kernel == NULL)
+    {
+        return ARM_NN_PLAN_E_UNSUPPORTED;
+    }
+    return write_plan(plan, kernel, NULL, -1, fc_s8_ctx_bytes(target, filter_dims), ARM_NN_PLAN_CTX_KERNEL_SUMS, 0);
 }
 
 arm_nn_plan_status

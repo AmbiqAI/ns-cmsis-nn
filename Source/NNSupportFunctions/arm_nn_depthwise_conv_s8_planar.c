@@ -206,6 +206,22 @@ int32_t arm_nn_depthwise_conv_s8_planar_bytes(const cmsis_nn_dw_conv_params *dw_
     return dw_planar_plane_bytes(dw_conv_params, input_dims, filter_dims, output_dims);
 }
 
+/*
+ * Whether the planar path takes a layer. Plain C, so it evaluates the same rule on every build.
+ *
+ *  Refer prototype header file for details.
+ *
+ */
+int32_t arm_depthwise_conv_s8_opt_planar_supported(const cmsis_nn_dw_conv_params *dw_conv_params,
+                                                   const cmsis_nn_dims *input_dims,
+                                                   const cmsis_nn_dims *filter_dims,
+                                                   const cmsis_nn_dims *output_dims)
+{
+    const int32_t plane_bytes =
+        arm_nn_depthwise_conv_s8_planar_bytes(dw_conv_params, input_dims, filter_dims, output_dims);
+    return plane_bytes >= 0 && plane_bytes <= arm_depthwise_conv_s8_opt_get_buffer_size_mve(input_dims, filter_dims);
+}
+
 #if defined(ARM_MATH_MVEI)
 static void dw_planar_dot_1xk(const int8_t *input,
                               int8_t *output,

@@ -2733,6 +2733,47 @@ arm_cmsis_nn_status arm_depthwise_conv_s8_opt_channelwise(const cmsis_nn_context
                                                           const cmsis_nn_dims *output_dims,
                                                           int8_t *output_data);
 
+/**
+ * @brief Whether arm_depthwise_conv_s8_opt_3x3() takes a layer: the gate below its buffers.
+ *
+ * @param[in]      dw_conv_params  Depthwise convolution parameters
+ * @param[in]      input_dims      Input (activation) tensor dimensions. Format: [N, H, W, C_IN]
+ * @param[in]      filter_dims     Filter tensor dimensions. Format: [1, H, W, C_OUT]
+ * @param[in]      output_dims     Output tensor dimensions. Format: [N, H, W, C_OUT]
+ *
+ * @return     1 when the layer is in the gate of arm_depthwise_conv_s8_opt_3x3(), 0 otherwise.
+ *
+ * @details
+ *    - The rule is plain C and evaluates the same on every build, so a code generator can apply it ahead of time.
+ *      The entry itself runs only on builds with ARM_MATH_MVEI and without ARM_MATH_AUTOVECTORIZE, and also needs
+ *      the buffers its documentation lists.
+ *
+ */
+int32_t arm_depthwise_conv_s8_opt_3x3_supported(const cmsis_nn_dw_conv_params *dw_conv_params,
+                                                const cmsis_nn_dims *input_dims,
+                                                const cmsis_nn_dims *filter_dims,
+                                                const cmsis_nn_dims *output_dims);
+
+/**
+ * @brief Whether arm_depthwise_conv_s8_opt_3x3_c64_s1() takes a layer: C_IN 64, stride.h 1 and the gate of
+ *        arm_depthwise_conv_s8_opt_3x3_supported().
+ *
+ * @param[in]      dw_conv_params  Depthwise convolution parameters
+ * @param[in]      input_dims      Input (activation) tensor dimensions. Format: [N, H, W, C_IN]
+ * @param[in]      filter_dims     Filter tensor dimensions. Format: [1, H, W, C_OUT]
+ * @param[in]      output_dims     Output tensor dimensions. Format: [N, H, W, C_OUT]
+ *
+ * @return     1 when the layer is in the gate of arm_depthwise_conv_s8_opt_3x3_c64_s1(), 0 otherwise.
+ *
+ * @details
+ *    - Plain C, the same on every build, as arm_depthwise_conv_s8_opt_3x3_supported().
+ *
+ */
+int32_t arm_depthwise_conv_s8_opt_3x3_c64_s1_supported(const cmsis_nn_dw_conv_params *dw_conv_params,
+                                                       const cmsis_nn_dims *input_dims,
+                                                       const cmsis_nn_dims *filter_dims,
+                                                       const cmsis_nn_dims *output_dims);
+
 /** Both s8 3x3 direct entries decline without writing output when ARM_MATH_AUTOVECTORIZE is defined. */
 #define ARM_NN_DEPTHWISE_CONV_S8_OPT_3X3_AUTOVECTORIZE_DECLINES 1
 
@@ -2768,7 +2809,7 @@ arm_cmsis_nn_status arm_depthwise_conv_s8_opt_channelwise(const cmsis_nn_context
  *      padding 0 or 1 in each dimension, input W >= 3 and H >= 1, output H >= 3 and W x H >= 16, every dimension at
  *      most 4096 and each tensor at most INT32_MAX elements, and the centre of the last output column's window inside
  *      the input: (output W - 1) x stride.w - padding.w + 1 < input W. Input rows above or below the input count as
- *      padding, as in arm_depthwise_conv_s8().
+ *      padding, as in arm_depthwise_conv_s8(). arm_depthwise_conv_s8_opt_3x3_supported() evaluates it.
  *    - Buffers: ctx and weight_sum_ctx and their buf are non-NULL, and ctx->size is at least
  *      arm_depthwise_conv_s8_opt_3x3_get_buffer_size() (3008 + input W x C + 16 bytes). ctx->buf needs no alignment.
  *    - It is a direct entry: arm_depthwise_conv_s8_opt() does not call it. A caller that selects the kernel per layer

@@ -93,6 +93,10 @@ arm_cmsis_nn_status arm_depthwise_conv_s8_opt_channelwise(const cmsis_nn_context
     {
         return ARM_CMSIS_NN_ARG_ERROR;
     }
+    if (arm_nn_dw_opt_s8_mve_taps_invalid(filter_dims, output_dims))
+    {
+        return ARM_CMSIS_NN_ARG_ERROR;
+    }
 #endif
 
 #if defined(ARM_MATH_DSP) && !defined(ARM_MATH_MVEI)
@@ -479,22 +483,6 @@ arm_cmsis_nn_status arm_depthwise_conv_s8_opt_channelwise(const cmsis_nn_context
 
     /* Return to application */
     return ARM_CMSIS_NN_SUCCESS;
-}
-
-/*
- * Whether the planar path takes a layer. Plain C, so it evaluates the same rule on every build.
- *
- *  Refer prototype header file for details.
- *
- */
-int32_t arm_depthwise_conv_s8_opt_planar_supported(const cmsis_nn_dw_conv_params *dw_conv_params,
-                                                   const cmsis_nn_dims *input_dims,
-                                                   const cmsis_nn_dims *filter_dims,
-                                                   const cmsis_nn_dims *output_dims)
-{
-    const int32_t plane_bytes =
-        arm_nn_depthwise_conv_s8_planar_bytes(dw_conv_params, input_dims, filter_dims, output_dims);
-    return plane_bytes >= 0 && plane_bytes <= arm_depthwise_conv_s8_opt_get_buffer_size_mve(input_dims, filter_dims);
 }
 
 /*

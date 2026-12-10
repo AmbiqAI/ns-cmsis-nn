@@ -41,6 +41,9 @@ __STATIC_FORCEINLINE int64_t dw3_scratch_bytes(const cmsis_nn_dims *input_dims)
     return (DW3_CB / 4) * (3 * DW3_GRP + 32) + (int64_t)input_dims->w * input_dims->c + 16;
 }
 
+/* Output rows one block computes; the gate needs at least one block. */
+#define DW3_NB (3)
+
 #if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
 
 // The packed scratch layout contains both byte weights and four-word parameter slots.
@@ -55,7 +58,6 @@ __STATIC_FORCEINLINE void dw3_store_words(void *dst, int32x4_t words)
    inward (so every load stays inside the row), sets the weights of the padded column to zero and cancels that column's
    input_offset term in ws. Rows outside the input read a pad row of -input_offset, which the ws term cancels as in the
    im2col path of arm_depthwise_conv_s8_opt. */
-    #define DW3_NB (3)
     #define DW3_MAX_ROWS ((DW3_NB - 1) * 2 + 3)
 
 /* Pins the accumulators and orders memory at each tap, so the compiler neither hoists the next taps' loads nor sinks
@@ -394,16 +396,10 @@ __attribute__((noinline)) static arm_cmsis_nn_status dw3_s8(const cmsis_nn_conte
     const int32_t pad_x = p->padding.w;
     const int32_t pad_y = p->padding.h;
 
-    if (filter_dims->w != 3 || filter_dims->h != 3 || p->dilation.w != 1 || p->dilation.h != 1 || input_dims->n != 1 ||
-        ch != output_dims->c || ch < 16 || ch > 2048 || sx < 1 || sx > 2 || sy < 1 || sy > 2 || pad_x < 0 ||
-        pad_x > 1 || pad_y < 0 || pad_y > 1 || input_x < 3 || input_y < 1 || output_x < 1 || output_y < DW3_NB ||
-        input_x > 4096 || input_y > 4096 || output_x > 4096 || output_y > 4096 || output_x * output_y < 16 ||
-        (int64_t)input_x * input_y * ch > INT32_MAX || (int64_t)output_x * output_y * ch > INT32_MAX || ctx == NULL ||
+    if (!arm_depthwise_conv_s8_opt_3x3_supported(p, input_dims, filter_dims, output_dims) || ctx == NULL ||
         ctx->buf == NULL || weight_sum_ctx == NULL || weight_sum_ctx->buf == NULL ||
-        dw3_scratch_bytes(input_dims) > ctx->size || (output_x - 1) * sx - pad_x + 1 >= input_x)
+        dw3_scratch_bytes(input_dims) > ctx->size)
     {
-        /* With pad_x <= 1 and input_x >= 3, a last window centre inside the row makes every column's tap mask full,
-           left edge or right edge. */
         return ARM_CMSIS_NN_NO_IMPL_ERROR;
     }
 
@@ -484,6 +480,52 @@ __attribute__((noinline)) static arm_cmsis_nn_status dw3_s8(const cmsis_nn_conte
 #endif
 
 /*
+ * The gate of both direct entries. Plain C, so it evaluates the same rule on every build.
+ *
+ * Refer to header file for details.
+ *
+ */
+int32_t arm_depthwise_conv_s8_opt_3x3_supported(const cmsis_nn_dw_conv_params *dw_conv_params,
+                                                const cmsis_nn_dims *input_dims,
+                                                const cmsis_nn_dims *filter_dims,
+                                                const cmsis_nn_dims *output_dims)
+{
+    const int32_t ch = input_dims->c;
+    const int32_t input_x = input_dims->w;
+    const int32_t input_y = input_dims->h;
+    const int32_t output_x = output_dims->w;
+    const int32_t output_y = output_dims->h;
+    const int32_t sx = dw_conv_params->stride.w;
+    const int32_t sy = dw_conv_params->stride.h;
+    const int32_t pad_x = dw_conv_params->padding.w;
+    const int32_t pad_y = dw_conv_params->padding.h;
+
+    /* With pad_x <= 1 and input_x >= 3, a last window centre inside the row makes every column's tap mask full, left
+       edge or right edge. */
+    return !(filter_dims->w != 3 || filter_dims->h != 3 || dw_conv_params->dilation.w != 1 ||
+             dw_conv_params->dilation.h != 1 || input_dims->n != 1 || ch != output_dims->c || ch < 16 || ch > 2048 ||
+             sx < 1 || sx > 2 || sy < 1 || sy > 2 || pad_x < 0 || pad_x > 1 || pad_y < 0 || pad_y > 1 || input_x < 3 ||
+             input_y < 1 || output_x < 1 || output_y < DW3_NB || input_x > 4096 || input_y > 4096 || output_x > 4096 ||
+             output_y > 4096 || output_x * output_y < 16 || (int64_t)input_x * input_y * ch > INT32_MAX ||
+             (int64_t)output_x * output_y * ch > INT32_MAX || (output_x - 1) * sx - pad_x + 1 >= input_x);
+}
+
+/*
+ * The gate of arm_depthwise_conv_s8_opt_3x3_c64_s1(). Plain C, so it evaluates the same rule on every build.
+ *
+ * Refer to header file for details.
+ *
+ */
+int32_t arm_depthwise_conv_s8_opt_3x3_c64_s1_supported(const cmsis_nn_dw_conv_params *dw_conv_params,
+                                                       const cmsis_nn_dims *input_dims,
+                                                       const cmsis_nn_dims *filter_dims,
+                                                       const cmsis_nn_dims *output_dims)
+{
+    return input_dims->c == 64 && dw_conv_params->stride.h == 1 &&
+        arm_depthwise_conv_s8_opt_3x3_supported(dw_conv_params, input_dims, filter_dims, output_dims);
+}
+
+/*
  * Direct-entry s8 3x3 depthwise convolution, any channel count in the gate.
  *
  * Refer to header file for details.
@@ -553,6 +595,7 @@ arm_cmsis_nn_status arm_depthwise_conv_s8_opt_3x3_c64_s1(const cmsis_nn_context 
     (void)bias_dims;
     (void)bias;
 #if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
+    /* dw3_s8() evaluates the rest of arm_depthwise_conv_s8_opt_3x3_c64_s1_supported() */
     if (input_dims->c != 64 || dw_conv_params->stride.h != 1)
     {
         return ARM_CMSIS_NN_NO_IMPL_ERROR;

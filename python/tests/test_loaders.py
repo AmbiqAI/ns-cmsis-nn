@@ -45,6 +45,10 @@ def test_checkout_loads():
                                                   "arm_fully_connected_per_channel_packed_s8_pack"]
     assert packed.buffer("packed_weights").format == "fc_per_channel_packed_s8/1"
     assert impls.require("max_pool_s8").buffer("ctx").size_query is None
+    # Each opt_3x3 gate is exported and named in the manifest, so a consumer evaluates it rather than a copy.
+    for impl_id in ("depthwise_conv_s8_opt_3x3", "depthwise_conv_s8_opt_3x3_c64_s1"):
+        predicate = impls.require(impl_id).eligibility_predicate
+        assert predicate == f"arm_{impl_id}_supported" and signatures.require(predicate)
 
 
 def test_lookups_fail_closed():

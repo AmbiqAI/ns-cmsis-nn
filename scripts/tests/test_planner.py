@@ -211,6 +211,10 @@ TO_CONV, DW3X3, OPT, DW = range(4)
     (dict(c=65535, h=1, w=1, k=(1, 1)), OPT, {SCALAR: OK, DSP: OK, MVE: OK}),
     # 257x257 taps pass uint16 as a count of channels but not as kw * kh.
     (dict(c=8, h=257, w=257, k=(257, 257)), OPT, {SCALAR: OK, DSP: E_RANGE, MVE: OK}),
+    # MVE passes the tap count of each block of four output pixels as uint16_t: 65536 taps need fewer than four.
+    (dict(c=8, h=256, w=259, k=(256, 256)), OPT, {SCALAR: OK, DSP: E_RANGE, MVE: E_RANGE}),
+    (dict(c=8, h=256, w=258, k=(256, 256)), OPT, {SCALAR: OK, DSP: E_RANGE, MVE: OK}),
+    (dict(c=8, h=255, w=260, k=(255, 257)), OPT, {SCALAR: OK, DSP: OK, MVE: OK}),
     # Generic route (N = 2): a 32769-wide output puts the first tap index at 32768 on every build.
     (dict(c=1, h=1, w=32769, k=(1, 1), n=2), DW, {SCALAR: E_RANGE, DSP: E_RANGE, MVE: E_RANGE}),
     (dict(c=1, h=1, w=32768, k=(1, 1), n=2), DW, {SCALAR: OK, DSP: OK, MVE: OK}),
@@ -226,6 +230,19 @@ def test_depthwise_plan_applies_the_selected_kernels_limits(libs, isa, layer, ro
     assert status == statuses[isa]
     if status == OK:
         assert plan.route == route
+
+
+# 65536 taps over eight output pixels: the MVE opt kernel runs it planar, so the channelwise tap limit does not
+# apply through the wrapper or the opt plan; the channelwise entry still refuses it.
+@pytest.mark.parametrize("autovectorize", [0, 1])
+def test_mve_tap_limit_applies_only_where_channelwise_runs(libs, autovectorize):
+    lib, tgt = libs[GCC], target(MVE, autovectorize)
+    params, i, f, o = dw_layer(c=1, h=256, w=263, k=(256, 256))
+    status, plan = plan_dw(lib, tgt, params, i, f, o)
+    assert status == OK and plan.route == OPT
+    status, plan = plan_dw_opt(lib, tgt, params, i, f, o, plan.ctx_bytes)
+    assert status == OK and plan.kernel == b"arm_depthwise_conv_s8_opt_planar"
+    assert plan_dw_entry(lib, tgt, "depthwise_conv_s8_opt_channelwise", params, i, f, o)[0] == E_RANGE
 
 
 @pytest.mark.parametrize("layer, gcc_routes, armclang_mve", [
@@ -884,3 +901,186 @@ def test_a_plan_sizes_every_buffer_of_its_implementation(libs, isa, autovectoriz
                 continue
             args = {param: _operand(operands, path) for param, path in query["args"].items()}
             assert buffer_bytes(lib, tgt, query["symbol"], **args)[0] == OK, (plan.route_id, buffer["name"])
+
+
+# Direct entries (arm_nn_plan_depthwise_conv_s8_entry, arm_nn_plan_fully_connected_s8_entry): a caller that picks the
+# kernel ahead of time and calls it by name.
+
+def plan_dw_entry(lib, tgt, implementation_id, params, i, f, o):
+    plan = Plan()
+    status = lib.arm_nn_plan_depthwise_conv_s8_entry(ctypes.byref(tgt), implementation_id.encode(),
+                                                     ctypes.byref(params), ctypes.byref(i), ctypes.byref(f),
+                                                     ctypes.byref(o), ctypes.byref(plan))
+    return status, plan
+
+
+def gate(lib, name, params, i, f, o):
+    return getattr(lib, name)(ctypes.byref(params), ctypes.byref(i), ctypes.byref(f), ctypes.byref(o))
+
+
+OPT_3X3_LAYERS = [
+    dict(c=16, h=8, w=8, pad=(1, 1)),
+    dict(c=64, h=8, w=8, pad=(1, 1)),
+    dict(c=64, h=9, w=9, stride=(1, 2)),          # dw_params takes (w, h): stride.h 2
+    dict(c=64, h=9, w=9, stride=(2, 1), pad=(1, 1)),
+    dict(c=8, h=8, w=8, pad=(1, 1)),              # fewer than 16 channels
+    dict(c=2049, h=8, w=8, pad=(1, 1)),           # more than 2048
+    dict(c=16, h=4, w=4),                         # output H 2 < 3
+    dict(c=16, h=8, w=8, pad=(2, 2)),             # padding past 1
+    dict(c=16, h=8, w=8, k=(5, 5), pad=(1, 1)),   # not 3x3
+    dict(c=16, h=8, w=8, n=2, pad=(1, 1)),
+    dict(c=16, h=9, w=9, dilation=(2, 2)),
+]
+
+
+@pytest.mark.parametrize("toolchain", [GCC, ARMCLANG])
+@pytest.mark.parametrize("isa, autovectorize", [(SCALAR, 0), (DSP, 0), (MVE, 0), (MVE, 1)])
+@pytest.mark.parametrize("entry", ["depthwise_conv_s8_opt_3x3", "depthwise_conv_s8_opt_3x3_c64_s1"])
+@pytest.mark.parametrize("layer", OPT_3X3_LAYERS)
+def test_opt_3x3_entries_plan_by_the_library_gate(libs, toolchain, isa, autovectorize, entry, layer):
+    """The plan is the entry's own gate, on the only builds that run it, with its scratch and the weight sums."""
+    lib = libs[toolchain]
+    params, i, f, o = dw_layer(**layer)
+    taken = gate(lib, f"arm_{entry}_supported", params, i, f, o)
+    status, plan = plan_dw_entry(lib, target(isa, autovectorize, toolchain=toolchain), entry, params, i, f, o)
+    if isa == MVE and not autovectorize and taken:
+        assert status == OK
+        assert plan.kernel == f"arm_{entry}".encode() and plan.route == -1 and plan.route_id is None
+        assert (plan.ctx_role, plan.ctx_bytes) == (CTX_SCRATCH,
+                                                    lib.arm_depthwise_conv_s8_opt_3x3_get_buffer_size(ctypes.byref(i)))
+    else:
+        assert status == E_UNSUPPORTED
+
+
+def test_opt_3x3_gates(libs):
+    lib = libs[GCC]
+    taken = {name: [bool(gate(lib, name, *dw_layer(**layer))) for layer in OPT_3X3_LAYERS[:4]]
+             for name in ("arm_depthwise_conv_s8_opt_3x3_supported", "arm_depthwise_conv_s8_opt_3x3_c64_s1_supported")}
+    assert taken == {"arm_depthwise_conv_s8_opt_3x3_supported": [True, True, True, True],
+                     "arm_depthwise_conv_s8_opt_3x3_c64_s1_supported": [False, True, False, True]}
+    for layer in OPT_3X3_LAYERS[4:]:
+        assert not gate(lib, "arm_depthwise_conv_s8_opt_3x3_supported", *dw_layer(**layer)), layer
+
+
+@pytest.mark.parametrize("isa, autovectorize", [(SCALAR, 0), (DSP, 0), (MVE, 0), (MVE, 1)])
+@pytest.mark.parametrize("layer", [
+    PLANAR_3X3,
+    dict(c=8, h=12, w=12, dilation=(2, 1)),
+    dict(c=33, h=10, w=10),
+    dict(c=16, h=6, w=6),
+    dict(c=8, h=10, w=10, n=2),
+])
+def test_planar_entry_plans_by_the_library_rule(libs, isa, autovectorize, layer):
+    lib = libs[GCC]
+    params, i, f, o = dw_layer(**layer)
+    taken = gate(lib, "arm_depthwise_conv_s8_opt_planar_supported", params, i, f, o)
+    status, plan = plan_dw_entry(lib, target(isa, autovectorize), "depthwise_conv_s8_opt_planar", params, i, f, o)
+    if isa == MVE and taken:
+        assert status == OK and plan.kernel == b"arm_depthwise_conv_s8_opt_planar"
+        assert (plan.ctx_role, plan.ctx_bytes) == (CTX_SCRATCH, opt_scratch(lib, MVE, i, f))
+    else:
+        assert status == E_UNSUPPORTED
+    assert not (layer.get("n", 1) == 2 and taken)
+
+
+@pytest.mark.parametrize("isa, autovectorize", [(SCALAR, 0), (DSP, 0), (MVE, 0), (MVE, 1)])
+@pytest.mark.parametrize("layer, statuses", [
+    (PLANAR_3X3, {SCALAR: OK, DSP: OK, MVE: OK}),
+    # The DSP and MVE kernels compute only the first batch (#903); the scalar build runs arm_depthwise_conv_s8().
+    (dict(c=8, h=1, w=1, k=(1, 1), n=2), {SCALAR: OK, DSP: E_UNSUPPORTED, MVE: E_UNSUPPORTED}),
+    (dict(c=65536, h=1, w=1, k=(1, 1)), {SCALAR: E_RANGE, DSP: E_RANGE, MVE: OK}),
+    (dict(c=8, h=257, w=257, k=(257, 257)), {SCALAR: OK, DSP: E_RANGE, MVE: OK}),
+    (dict(c=8, h=256, w=259, k=(256, 256)), {SCALAR: OK, DSP: E_RANGE, MVE: E_RANGE}),
+    (dict(c=8, h=256, w=258, k=(256, 256)), {SCALAR: OK, DSP: E_RANGE, MVE: OK}),
+    (dict(c=8, h=255, w=260, k=(255, 257)), {SCALAR: OK, DSP: OK, MVE: OK}),
+    (dict(c=8, ch_mult=2, h=6, w=6), {SCALAR: E_SHAPE, DSP: E_SHAPE, MVE: E_SHAPE}),
+    (dict(c=8, h=9, w=9, dilation=(1, 2)), {SCALAR: E_SHAPE, DSP: E_SHAPE, MVE: E_SHAPE}),
+    # Horizontal dilation: only the 1-D layers the wrapper routes to the kernel.
+    (dict(c=8, h=1, w=16, k=(1, 3), dilation=(2, 1)), {SCALAR: OK, DSP: OK, MVE: OK}),
+    (dict(c=8, h=4, w=16, k=(1, 3), dilation=(2, 1)), {SCALAR: E_UNSUPPORTED, DSP: E_UNSUPPORTED, MVE: E_UNSUPPORTED}),
+])
+def test_channelwise_entry_applies_its_kernels_limits(libs, isa, autovectorize, layer, statuses):
+    lib = libs[GCC]
+    params, i, f, o = dw_layer(**layer)
+    status, plan = plan_dw_entry(lib, target(isa, autovectorize), "depthwise_conv_s8_opt_channelwise", params, i, f, o)
+    assert status == statuses[isa]
+    if status == OK:
+        assert plan.kernel == b"arm_depthwise_conv_s8_opt_channelwise"
+        assert plan.ctx_bytes == opt_scratch(lib, isa, i, f)
+        assert plan.ctx_role == (CTX_SCRATCH if plan.ctx_bytes else CTX_NONE)
+
+
+@pytest.mark.parametrize("isa", [SCALAR, DSP, MVE])
+@pytest.mark.parametrize("layer, status", [
+    (dict(c=8, ch_mult=3, h=6, w=6, n=2), OK),
+    (dict(c=1, h=1, w=32769, k=(1, 1), n=2), E_RANGE),
+    (dict(c=65536, h=1, w=1, k=(1, 1)), E_RANGE),
+    (dict(c=65536, ch_mult=4, h=1, w=1, k=(1, 1)), OK),
+])
+def test_generic_entry_applies_its_kernels_limits(libs, isa, layer, status):
+    params, i, f, o = dw_layer(**layer)
+    got, plan = plan_dw_entry(libs[GCC], target(isa), "depthwise_conv_s8", params, i, f, o)
+    assert got == status
+    if got == OK:
+        assert plan.kernel == b"arm_depthwise_conv_s8" and (plan.ctx_role, plan.ctx_bytes) == (CTX_NONE, 0)
+
+
+@pytest.mark.parametrize("isa", [SCALAR, DSP, MVE])
+@pytest.mark.parametrize("layer, status", [
+    (dict(c=8, h=6, w=6, pad=(1, 1)), OK),
+    (dict(c=8, h=6, w=6, stride=(2, 2)), OK),
+    (dict(c=8, h=8, w=8, pad=(2, 1)), E_SHAPE),      # padding.w 2: the kernel's ARG_ERROR
+    (dict(c=8, h=8, w=8, k=(5, 5)), E_SHAPE),
+    (dict(c=8, ch_mult=2, h=6, w=6), E_SHAPE),
+    (dict(c=8, h=8, w=8, pad=(1, 2)), E_UNSUPPORTED),  # padding.h 2: outside the conv_3x3 route
+    (dict(c=8, h=6, w=6, n=2), E_UNSUPPORTED),
+    (dict(c=8, h=9, w=9, dilation=(2, 2)), E_UNSUPPORTED),
+])
+def test_3x3_entry_holds_the_wrapper_routes_conditions(libs, isa, layer, status):
+    params, i, f, o = dw_layer(**layer)
+    got, plan = plan_dw_entry(libs[GCC], target(isa), "depthwise_conv_3x3_s8", params, i, f, o)
+    assert got == status
+    if got == OK:
+        assert plan.kernel == b"arm_depthwise_conv_3x3_s8" and plan.ctx_bytes == 0
+
+
+def test_depthwise_entry_refusals(libs):
+    lib = libs[GCC]
+    params, i, f, o = dw_layer(**PLANAR_3X3)
+    assert plan_dw_entry(lib, target(), "depthwise_conv_s8_opt", params, i, f, o)[0] == E_UNSUPPORTED
+    assert plan_dw_entry(lib, target(), "no_such_kernel", params, i, f, o)[0] == E_UNSUPPORTED
+    assert plan_dw_entry(lib, target(toolchain=ARMCLANG), "depthwise_conv_s8", params, i, f, o)[0] == E_TARGET
+    plan = Plan()
+    assert lib.arm_nn_plan_depthwise_conv_s8_entry(ctypes.byref(target()), None, ctypes.byref(params),
+                                                   ctypes.byref(i), ctypes.byref(f), ctypes.byref(o),
+                                                   ctypes.byref(plan)) == E_NULL
+    f.c = 9
+    assert plan_dw_entry(lib, target(), "depthwise_conv_s8", params, i, f, o)[0] == E_SHAPE
+
+
+def plan_fc_entry(lib, tgt, implementation_id, i, f, o):
+    plan = Plan()
+    status = lib.arm_nn_plan_fully_connected_s8_entry(ctypes.byref(tgt), implementation_id.encode(), ctypes.byref(i),
+                                                      ctypes.byref(f), ctypes.byref(o), ctypes.byref(plan))
+    return status, plan
+
+
+@pytest.mark.parametrize("isa", [SCALAR, DSP, MVE])
+@pytest.mark.parametrize("per_channel", [True, False])
+def test_fully_connected_entry_plans_as_the_wrapper_route(libs, isa, per_channel):
+    lib = libs[GCC]
+    quant, _keep = fc_quant(per_channel, 5)
+    layer = dims(2, 1, 3, 7), dims(21, 1, 1, 5), dims(2, 1, 1, 5)
+    routed = plan_fc(lib, target(isa), quant, *layer)[1]
+    entry = "fully_connected_per_channel_s8" if per_channel else "fully_connected_s8"
+    status, plan = plan_fc_entry(lib, target(isa), entry, *layer)
+    assert status == OK and plan.route == -1 and plan.route_id is None
+    assert (plan.kernel, plan.ctx_role, plan.ctx_bytes) == (routed.kernel, routed.ctx_role, routed.ctx_bytes)
+
+
+def test_fully_connected_entry_refusals(libs):
+    lib = libs[GCC]
+    assert plan_fc_entry(lib, target(), "fully_connected_per_channel_packed_s8", dims(1, 1, 1, 4), dims(4, 1, 1, 2),
+                         dims(1, 1, 1, 2))[0] == E_UNSUPPORTED
+    assert plan_fc_entry(lib, target(), "fully_connected_s8", dims(1, 1, 1, 4), dims(5, 1, 1, 2),
+                         dims(1, 1, 1, 2))[0] == E_SHAPE

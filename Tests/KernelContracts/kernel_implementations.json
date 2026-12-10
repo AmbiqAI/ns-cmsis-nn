@@ -2,7 +2,7 @@
   "schema": "ns-cmsis-nn/kernel-implementations/1",
   "library_version": "7.49.0",
   "signature_schema": "ns-cmsis-nn/kernel-contracts/1",
-  "signature_sha256": "3d67d592d3282c3ec027b1e720054084c58d254523043ab4909ee8185de0362c",
+  "signature_sha256": "d1fd3a89777d2e7df45f38ddf98d462291869e57995549274812d2b75615f947",
   "planner_abi": 1,
   "implementations": [
     {
@@ -288,10 +288,15 @@
       ],
       "varies_with": [],
       "eligibility": {
-        "when": "filter 3x3, dilation 1, N 1, C_IN == C_OUT with 16 <= C <= 2048, stride 1 or 2 and padding 0 or 1 in each dimension, input W >= 3 and H >= 1, output H >= 3 and W x H >= 16, every dimension at most 4096, each tensor at most INT32_MAX elements, and (output W - 1) x stride.w - padding.w + 1 < input W. Layers outside it, or a NO_IMPL return, run arm_depthwise_conv_s8_opt(). C 64 with stride.h 1 has the faster _c64_s1 entry.",
-        "predicate": null,
-        "predicate_static": null,
-        "args": null
+        "when": "filter 3x3, dilation 1, N 1, C_IN == C_OUT with 16 <= C <= 2048, stride 1 or 2 and padding 0 or 1 in each dimension, input W >= 3 and H >= 1, output H >= 3 and W x H >= 16, every dimension at most 4096, each tensor at most INT32_MAX elements, and (output W - 1) x stride.w - padding.w + 1 < input W, as arm_depthwise_conv_s8_opt_3x3_supported() evaluates it. Layers outside it, or a NO_IMPL return, run arm_depthwise_conv_s8_opt(). C 64 with stride.h 1 has the faster _c64_s1 entry.",
+        "predicate": "arm_depthwise_conv_s8_opt_3x3_supported",
+        "predicate_static": false,
+        "args": {
+          "dw_conv_params": "dw_conv_params",
+          "input_dims": "input_dims",
+          "filter_dims": "filter_dims",
+          "output_dims": "output_dims"
+        }
       },
       "buffers": [
         {
@@ -400,10 +405,15 @@
       ],
       "varies_with": [],
       "eligibility": {
-        "when": "the arm_depthwise_conv_s8_opt_3x3() gate with C_IN == 64 and stride.h == 1",
-        "predicate": null,
-        "predicate_static": null,
-        "args": null
+        "when": "the arm_depthwise_conv_s8_opt_3x3() gate with C_IN == 64 and stride.h == 1, as arm_depthwise_conv_s8_opt_3x3_c64_s1_supported() evaluates it",
+        "predicate": "arm_depthwise_conv_s8_opt_3x3_c64_s1_supported",
+        "predicate_static": false,
+        "args": {
+          "dw_conv_params": "dw_conv_params",
+          "input_dims": "input_dims",
+          "filter_dims": "filter_dims",
+          "output_dims": "output_dims"
+        }
       },
       "buffers": [
         {
@@ -582,7 +592,7 @@
           "!single_rounding"
         ]
       },
-      "note": "On builds with ARM_MATH_DSP the kernel computes batch 0 only and still returns ARM_CMSIS_NN_SUCCESS for N != 1 (#903); the planner refuses that layer. Without ARM_MATH_DSP it runs arm_depthwise_conv_s8(), which takes any N."
+      "note": "On builds with ARM_MATH_DSP the kernel computes batch 0 only and still returns ARM_CMSIS_NN_SUCCESS for N != 1 (#903); the planner refuses that layer. Without ARM_MATH_DSP it runs arm_depthwise_conv_s8(), which takes any N. With ARM_MATH_MVEI, more than 65535 filter taps with at least four output pixels return ARM_CMSIS_NN_ARG_ERROR: each block of four pixels passes the tap count as uint16_t."
     },
     {
       "id": "depthwise_conv_s8_opt_planar",
