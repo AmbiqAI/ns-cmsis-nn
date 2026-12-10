@@ -35,6 +35,12 @@ target_link_libraries(my_firmware PRIVATE ns::cmsis-nn)
 That's it. `ns::cmsis-nn` is an `IMPORTED STATIC` target that already
 carries the right `INTERFACE_INCLUDE_DIRECTORIES`.
 
+From the first release the
+[compatibility policy](../guides/releases.md#compatibility-within-a-major-version)
+covers, `find_package(ns-cmsis-nn X)` accepts release X or a later release of
+the same major version, and a range such as `X...<Y` is honoured as written,
+including its upper bound. Earlier packages check only the lower bound.
+
 Include the headers as `#include "arm_nnfunctions.h"`. The package also
 resolves the source-tree spelling `#include "Include/arm_nnfunctions.h"`,
 which TFLM's CMSIS-NN kernels use, through one-line forwarding headers in

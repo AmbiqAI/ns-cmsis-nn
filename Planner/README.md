@@ -4,6 +4,8 @@ Plans ns-cmsis-nn layers ahead of time for a target build (RFC #829): which kern
 of its `ctx` buffer, and the size of any prepared constant stream. It reuses the library's own route selectors
 (`Include/Internal/arm_nn_dispatch.h`) and scratch-size queries, compiled for the host, so a planner and the firmware
 cannot disagree. API: `include/arm_nn_plan.h`.
+A plan stays valid on later releases of the same major version, from the first release the
+[compatibility policy](../docs/guides/releases.md#compatibility-within-a-major-version) covers.
 
 - The target ISA (scalar, DSP, MVE), `ARM_MATH_AUTOVECTORIZE` and `CMSIS_NN_USE_SINGLE_ROUNDING` are runtime inputs.
   Take them from the firmware's compiler rather than stating them: `Include/arm_nn_build_target.h` derives them from

@@ -73,6 +73,40 @@ the value sits somewhere a comment cannot go — a JSON line in a fenced
 example, say — state the version in prose next to the block, with the
 annotation on that prose line, and leave the block version-free.
 
+## Compatibility within a major version
+
+Code generators such as heliaAOT plan a model against one release X with the
+host planner (`Planner/`, the `ns-cmsis-nn-contracts` package): which kernel
+each layer calls, the bytes of every buffer it passes, and the weights it packs
+or prepares ahead of time. Such a module requires
+`X <= ns-cmsis-nn < (MAJOR(X)+1).0.0`.
+From 7.50.0 on, every minor and patch release keeps these promises for the
+same layer and the same build target (ISA, `ARM_MATH_AUTOVECTORIZE`,
+`CMSIS_NN_USE_SINGLE_ROUNDING` and toolchain):
+
+- every public kernel entry a planner can name keeps its name, signature and
+  argument structures;
+- a call an earlier release planned keeps succeeding: the kernel never
+  rejects it (`ARM_CMSIS_NN_ARG_ERROR` or `ARM_CMSIS_NN_NO_IMPL_ERROR`) and the
+  planner never refuses the layer;
+- a buffer size query never returns more bytes than an earlier release did,
+  and a buffer's alignment, its lifetime (scratch or persistent) and whether
+  the kernel writes it never become stricter;
+- packed weight layouts and prepared data (weight sums, packed streams) never
+  change.
+
+Releases before 7.50.0 made no such promise, and some of them grew a buffer
+size query; plan against 7.50.0 or later.
+
+A change that breaks one of them is a breaking change: mark its commit `feat!:`
+or `fix!:` (or add a `BREAKING CHANGE:` footer), so it releases as a new major
+version. A smaller buffer, a newly accepted layer or a new kernel is not
+breaking.
+
+A call whose output never matched the reference computation is not covered:
+making the kernel reject it or the planner refuse its layer is a fix, not a
+breaking change.
+
 ## What's in a release
 
 Every GitHub Release contains:

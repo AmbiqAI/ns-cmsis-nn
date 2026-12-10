@@ -16,8 +16,9 @@
 #                               headers and lib paths wired up, version match
 #                               works for exact + >=, and a consumer compiles
 #                               with both "arm_*.h" and "Include/arm_*.h".
-#   version_mismatch          — find_package(ns-cmsis-nn 99.0.0 REQUIRED) must
-#                               fail (PACKAGE_VERSION_COMPATIBLE=FALSE).
+#   version_mismatch          — plain versions match that release or a later
+#                               one of the same major; ranges are honoured,
+#                               upper bound included.
 #   cpu_mismatch              — consumer's CMAKE_C_FLAGS specifies a different
 #                               -mcpu, config must FATAL_ERROR.
 #   features_superset         — archive built with a buildconfig.json sidecar
@@ -245,12 +246,37 @@ endif()
   endif()
 
 elseif(CASE STREQUAL "version_mismatch")
-  # Demanding 99.0.0 against a 9.9.9 package: must NOT find.
-  find_package(ns-cmsis-nn 99.0.0
-               PATHS "${_pkg_dir}/cmake" NO_DEFAULT_PATH QUIET)
-  if(ns-cmsis-nn_FOUND)
-    _fail("find_package(ns-cmsis-nn 99.0.0) unexpectedly succeeded against a ${_fake_version} package")
-  endif()
+  # Against a 9.9.9 package: a plain version takes that release or a later 9.x; a range is honoured as written,
+  # upper bound included. Each request runs in a child cmake, since a found package defines its targets.
+  foreach(_req
+      "=1" "0=0" "9.0.0=1" "9.9.9=1" "8.0.0=0" "10.0.0=0" "99.0.0=0"
+      "9.0.0...<10.0.0=1" "8.0.0...<10.0.0=1" "9.0.0...9.9.9=1" "9.0.0...<9.9.9=0" "10.0.0...<11.0.0=0")
+    string(REPLACE "=" ";" _req "${_req}")
+    list(GET _req 0 _spec)
+    list(GET _req 1 _want)
+    set(_probe "${CMAKE_BINARY_DIR}/_version_probe")
+    file(REMOVE_RECURSE "${_probe}")
+    file(WRITE "${_probe}/CMakeLists.txt"
+"cmake_minimum_required(VERSION 3.19)
+project(probe C)
+find_package(ns-cmsis-nn ${_spec} QUIET PATHS \"${_pkg_dir}/cmake\" NO_DEFAULT_PATH)
+if(ns-cmsis-nn_FOUND)
+  file(WRITE \"${_probe}/found\" 1)
+else()
+  file(WRITE \"${_probe}/found\" 0)
+endif()
+")
+    execute_process(COMMAND ${CMAKE_COMMAND} -S "${_probe}" -B "${_probe}/_b"
+                    RESULT_VARIABLE _rc OUTPUT_QUIET ERROR_VARIABLE _err)
+    if(NOT _rc EQUAL 0)
+      _fail("find_package(ns-cmsis-nn ${_spec}) probe did not configure:\n${_err}")
+    else()
+      file(READ "${_probe}/found" _got)
+      if(NOT _got STREQUAL _want)
+        _fail("find_package(ns-cmsis-nn ${_spec}) against ${_fake_version}: found=${_got}, expected ${_want}")
+      endif()
+    endif()
+  endforeach()
 
 elseif(CASE STREQUAL "cpu_mismatch")
   # Pretend the consumer is building for cortex-m0 — the package is for m4.
