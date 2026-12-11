@@ -69,12 +69,22 @@ class CoverageGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "epoch differs"):
             self.run_gate(previous_epoch="future")
 
+    def test_later_reset_replaces_the_epoch_it_names(self):
+        self.config["baseline_reset"] = {"epoch": "conv", "line_rate": 83.44, "supersedes": "sum"}
+        result, output = self.run_gate(previous_epoch="sum")
+        self.assertEqual(result, 0)
+        self.assertIn("reviewed baseline reset conv: 83.44%", output)
+        self.assertEqual(self.run_gate(rate=83.20, previous_epoch="sum")[0], 1)
+        self.assertEqual(self.run_gate(previous=84, previous_epoch="conv")[0], 1)
+        with self.assertRaisesRegex(ValueError, "epoch differs"):
+            self.run_gate(previous_epoch="other")
+
     def test_missing_current_stamp_fails_even_without_token(self):
         with self.assertRaisesRegex(ValueError, "stamp before upload"):
             self.run_gate(stamp=False, token="")
 
     def test_invalid_reset_fails(self):
-        for value in ["bad", {}, {"epoch": "", "line_rate": 83.44}, {"epoch": "sum", "line_rate": float("nan")}, {"epoch": "sum", "line_rate": 80}]:
+        for value in ["bad", {}, {"epoch": "", "line_rate": 83.44}, {"epoch": "sum", "line_rate": float("nan")}, {"epoch": "sum", "line_rate": 80}, {"epoch": "sum", "line_rate": 83.44, "supersedes": "sum"}, {"epoch": "sum", "line_rate": 83.44, "supersedes": ""}]:
             with self.subTest(value=value), self.assertRaises((ValueError, KeyError, TypeError)):
                 self.config["baseline_reset"] = value
                 self.run_gate(token="")
