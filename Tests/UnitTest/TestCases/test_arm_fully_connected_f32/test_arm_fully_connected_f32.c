@@ -8,6 +8,7 @@
  */
 
 #include <arm_nnfunctions.h>
+#include <arm_nnsupportfunctions.h>
 #include <math.h>
 #include <string.h>
 #include <unity.h>
@@ -137,4 +138,103 @@ void fully_connected_k31_n9_f32(void)
 {
     fc_f32_case(1, 31, 9, 1, -1.0e4f, 1.0e4f);
     fc_f32_case(2, 31, 9, 0, -1.0e4f, 1.0e4f);
+}
+
+// arm_nn_mat_mult_nt_t_f32 called directly, as the convolution kernels call it: several lhs rows per call. Builds
+// without the MVE kernel compute 4 lhs rows by 4 rhs rows per register block, then one 2 by 4 block for two or three
+// leftover lhs rows, and the remaining rows and columns one element at a time.
+
+#define MM_MAX_LHS_ROWS 9
+#define MM_MAX_RHS_ROWS 9
+#define MM_MAX_ROW_GAP 3
+#define MM_UNWRITTEN 12345.0f
+
+static float32_t mm_y[MM_MAX_LHS_ROWS * (MM_MAX_RHS_ROWS + MM_MAX_ROW_GAP)];
+
+// Output rows are row_gap elements further apart than they are long; the kernel must leave the gaps alone.
+static void mat_mult_f32_case(int32_t lhs_rows,
+                              int32_t rhs_rows,
+                              int32_t k,
+                              int32_t row_gap,
+                              int32_t use_bias,
+                              float32_t act_min,
+                              float32_t act_max)
+{
+    const int32_t row_stride = rhs_rows + row_gap;
+    const int32_t seed = (lhs_rows * 11 + rhs_rows) * 13 + k;
+
+    TEST_ASSERT_TRUE(lhs_rows <= MM_MAX_LHS_ROWS && rhs_rows <= MM_MAX_RHS_ROWS && row_gap <= MM_MAX_ROW_GAP);
+    TEST_ASSERT_TRUE(lhs_rows * k <= FC_MAX_BATCH * FC_MAX_K && k <= FC_MAX_K && rhs_rows <= FC_MAX_N);
+
+    for (int32_t i = 0; i < lhs_rows * k; ++i)
+    {
+        fc_x[i] = fc_input_value(i, seed);
+    }
+    for (int32_t i = 0; i < rhs_rows * k; ++i)
+    {
+        fc_w[i] = fc_weight_value(i, seed + 1);
+    }
+    for (int32_t i = 0; i < rhs_rows; ++i)
+    {
+        fc_bias[i] = fc_input_value(i, seed + 2);
+    }
+    for (int32_t i = 0; i < lhs_rows * row_stride; ++i)
+    {
+        mm_y[i] = MM_UNWRITTEN;
+    }
+
+    TEST_ASSERT_EQUAL(
+        ARM_CMSIS_NN_SUCCESS,
+        arm_nn_mat_mult_nt_t_f32(
+            fc_x, fc_w, use_bias ? fc_bias : NULL, mm_y, lhs_rows, rhs_rows, k, row_stride, act_min, act_max));
+
+    for (int32_t r = 0; r < lhs_rows; ++r)
+    {
+        for (int32_t c = 0; c < rhs_rows; ++c)
+        {
+            float32_t acc = use_bias ? fc_bias[c] : 0.0f;
+            for (int32_t i = 0; i < k; ++i)
+            {
+                acc += fc_x[r * k + i] * fc_w[c * k + i];
+            }
+            TEST_ASSERT_FLOAT_WITHIN(1.0e-4f, fminf(fmaxf(acc, act_min), act_max), mm_y[r * row_stride + c]);
+        }
+        for (int32_t c = rhs_rows; c < row_stride; ++c)
+        {
+            TEST_ASSERT_EQUAL_FLOAT(MM_UNWRITTEN, mm_y[r * row_stride + c]);
+        }
+    }
+}
+
+// Every count of lhs rows and rhs rows from 1 to 9: none, one and two 4x4 blocks, the 2x4 block, single rows and
+// single columns in every combination. The 2x4 block takes k in pairs: K of 1 has no pair, 7 ends on an odd k, and
+// 2 and 16 do not. Each shape runs with a bias and adjacent output rows, and without a bias and with spaced rows.
+void mat_mult_nt_t_row_col_sweep_f32(void)
+{
+    const int32_t ks[] = {1, 2, 7, 16};
+    for (int32_t lhs_rows = 1; lhs_rows <= MM_MAX_LHS_ROWS; ++lhs_rows)
+    {
+        for (int32_t rhs_rows = 1; rhs_rows <= MM_MAX_RHS_ROWS; ++rhs_rows)
+        {
+            for (size_t i = 0; i < sizeof(ks) / sizeof(ks[0]); ++i)
+            {
+                mat_mult_f32_case(lhs_rows, rhs_rows, ks[i], 0, 1, -1.0e4f, 1.0e4f);
+                mat_mult_f32_case(lhs_rows, rhs_rows, ks[i], MM_MAX_ROW_GAP, 0, -1.0e4f, 1.0e4f);
+            }
+        }
+    }
+}
+
+// A clamp that bites on both sides, on shapes that reach a 4x4 block, the 2x4 block, a single row and a single column.
+void mat_mult_nt_t_clamped_f32(void)
+{
+    mat_mult_f32_case(7, 9, 16, 0, 1, -0.5f, 0.5f);
+    mat_mult_f32_case(6, 5, 7, 2, 0, -0.25f, 0.25f);
+}
+
+// K of 200 and 201 with seven lhs rows: long sums in every block kind, with a full and a partial last pair of k.
+void mat_mult_nt_t_long_k_f32(void)
+{
+    mat_mult_f32_case(7, 6, 200, 0, 1, -1.0e4f, 1.0e4f);
+    mat_mult_f32_case(7, 6, 201, 1, 1, -1.0e4f, 1.0e4f);
 }

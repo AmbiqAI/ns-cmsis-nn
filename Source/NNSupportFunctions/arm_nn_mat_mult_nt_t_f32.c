@@ -50,6 +50,163 @@
         #define ARM_NN_MAT_MULT_NT_T_F32_CONTIG_ROWS (4)
     #endif
 
+    /* The register-blocked scalar kernels are for cores without Helium. A Helium core built with
+     * ARM_MATH_AUTOVECTORIZE keeps the one-row loop, which its compiler vectorizes. */
+    #if !defined(ARM_MATH_MVEF) && !(defined(__ARM_FEATURE_MVE) && (__ARM_FEATURE_MVE & 2))
+        #define ARM_NN_MAT_MULT_NT_T_F32_SCALAR_BLOCKS
+    #endif
+
+    #if defined(ARM_NN_MAT_MULT_NT_T_F32_SCALAR_BLOCKS)
+/* Four lhs rows by four rhs rows, results in acc[4 * lhs row + rhs row]. Each k costs 8 loads for 16 products, and the
+ * 16 sums and 8 operands fit the 32 single-precision registers. Contraction is off because a fused multiply-add
+ * takes 3 cycles on Cortex-M4 and a separate multiply and add take 1 each. */
+static ARM_NN_F32_NO_CONTRACT void mat_mult_nt_t_f32_4x4(const float32_t *__RESTRICT lhs0,
+                                                         const float32_t *__RESTRICT rhs0,
+                                                         int32_t len,
+                                                         float32_t *__RESTRICT acc)
+{
+    const float32_t *lhs1 = lhs0 + len;
+    const float32_t *lhs2 = lhs1 + len;
+    const float32_t *lhs3 = lhs2 + len;
+    const float32_t *rhs1 = rhs0 + len;
+    const float32_t *rhs2 = rhs1 + len;
+    const float32_t *rhs3 = rhs2 + len;
+    float32_t a00 = 0.0f, a01 = 0.0f, a02 = 0.0f, a03 = 0.0f;
+    float32_t a10 = 0.0f, a11 = 0.0f, a12 = 0.0f, a13 = 0.0f;
+    float32_t a20 = 0.0f, a21 = 0.0f, a22 = 0.0f, a23 = 0.0f;
+    float32_t a30 = 0.0f, a31 = 0.0f, a32 = 0.0f, a33 = 0.0f;
+
+    for (int32_t k = 0; k < len; ++k)
+    {
+        const float32_t l0 = lhs0[k];
+        const float32_t l1 = lhs1[k];
+        const float32_t l2 = lhs2[k];
+        const float32_t l3 = lhs3[k];
+        const float32_t r0 = rhs0[k];
+        const float32_t r1 = rhs1[k];
+        const float32_t r2 = rhs2[k];
+        const float32_t r3 = rhs3[k];
+        a00 += l0 * r0;
+        a01 += l0 * r1;
+        a02 += l0 * r2;
+        a03 += l0 * r3;
+        a10 += l1 * r0;
+        a11 += l1 * r1;
+        a12 += l1 * r2;
+        a13 += l1 * r3;
+        a20 += l2 * r0;
+        a21 += l2 * r1;
+        a22 += l2 * r2;
+        a23 += l2 * r3;
+        a30 += l3 * r0;
+        a31 += l3 * r1;
+        a32 += l3 * r2;
+        a33 += l3 * r3;
+    }
+
+    acc[0] = a00;
+    acc[1] = a01;
+    acc[2] = a02;
+    acc[3] = a03;
+    acc[4] = a10;
+    acc[5] = a11;
+    acc[6] = a12;
+    acc[7] = a13;
+    acc[8] = a20;
+    acc[9] = a21;
+    acc[10] = a22;
+    acc[11] = a23;
+    acc[12] = a30;
+    acc[13] = a31;
+    acc[14] = a32;
+    acc[15] = a33;
+}
+
+/* Two lhs rows by four rhs rows, for the two or three rows left after the 4x4 blocks: results in
+ * acc[4 * lhs row + rhs row]. k is unrolled by two, so 12 loads feed 16 products. */
+static ARM_NN_F32_NO_CONTRACT void mat_mult_nt_t_f32_2x4(const float32_t *__RESTRICT lhs0,
+                                                         const float32_t *__RESTRICT rhs0,
+                                                         int32_t len,
+                                                         float32_t *__RESTRICT acc)
+{
+    const float32_t *lhs1 = lhs0 + len;
+    const float32_t *rhs1 = rhs0 + len;
+    const float32_t *rhs2 = rhs1 + len;
+    const float32_t *rhs3 = rhs2 + len;
+    float32_t a00 = 0.0f, a01 = 0.0f, a02 = 0.0f, a03 = 0.0f;
+    float32_t a10 = 0.0f, a11 = 0.0f, a12 = 0.0f, a13 = 0.0f;
+    int32_t k = 0;
+
+    for (; k + 2 <= len; k += 2)
+    {
+        const float32_t l0a = lhs0[k];
+        const float32_t l0b = lhs0[k + 1];
+        const float32_t l1a = lhs1[k];
+        const float32_t l1b = lhs1[k + 1];
+        const float32_t r0a = rhs0[k];
+        const float32_t r0b = rhs0[k + 1];
+        const float32_t r1a = rhs1[k];
+        const float32_t r1b = rhs1[k + 1];
+        const float32_t r2a = rhs2[k];
+        const float32_t r2b = rhs2[k + 1];
+        const float32_t r3a = rhs3[k];
+        const float32_t r3b = rhs3[k + 1];
+        a00 += l0a * r0a;
+        a01 += l0a * r1a;
+        a02 += l0a * r2a;
+        a03 += l0a * r3a;
+        a10 += l1a * r0a;
+        a11 += l1a * r1a;
+        a12 += l1a * r2a;
+        a13 += l1a * r3a;
+        a00 += l0b * r0b;
+        a01 += l0b * r1b;
+        a02 += l0b * r2b;
+        a03 += l0b * r3b;
+        a10 += l1b * r0b;
+        a11 += l1b * r1b;
+        a12 += l1b * r2b;
+        a13 += l1b * r3b;
+    }
+    if (k < len)
+    {
+        const float32_t l0 = lhs0[k];
+        const float32_t l1 = lhs1[k];
+        a00 += l0 * rhs0[k];
+        a01 += l0 * rhs1[k];
+        a02 += l0 * rhs2[k];
+        a03 += l0 * rhs3[k];
+        a10 += l1 * rhs0[k];
+        a11 += l1 * rhs1[k];
+        a12 += l1 * rhs2[k];
+        a13 += l1 * rhs3[k];
+    }
+
+    acc[0] = a00;
+    acc[1] = a01;
+    acc[2] = a02;
+    acc[3] = a03;
+    acc[4] = a10;
+    acc[5] = a11;
+    acc[6] = a12;
+    acc[7] = a13;
+}
+
+/* One output row of a block: adds the bias to four sums, clamps and stores them. */
+__STATIC_FORCEINLINE void mat_mult_nt_t_f32_store_4(float32_t *dst,
+                                                    const float32_t *acc,
+                                                    const float32_t *bias,
+                                                    float32_t activation_min,
+                                                    float32_t activation_max)
+{
+    for (int32_t j = 0; j < 4; ++j)
+    {
+        const float32_t b = bias ? bias[j] : 0.0f;
+        dst[j] = ARM_NN_CLAMP(b + acc[j], activation_max, activation_min);
+    }
+}
+    #endif
+
     #if !defined(ARM_MATH_MVEF) || defined(ARM_MATH_AUTOVECTORIZE)
 __STATIC_INLINE float32_t dot_nt_t_f32_scalar(const float32_t *__RESTRICT lhs_row,
                                               const float32_t *__RESTRICT rhs_row,
@@ -165,6 +322,44 @@ arm_cmsis_nn_status arm_nn_mat_mult_nt_t_f32(const float32_t *__RESTRICT lhs,
     const float32x4_t vmax = vdupq_n_f32(activation_max);
     #endif
 
+    #if defined(ARM_NN_MAT_MULT_NT_T_F32_SCALAR_BLOCKS)
+    /* Register blocks write the first blocked_cols columns of the first blocked_rows rows; the loop below writes
+     * every other element one at a time. */
+    const int32_t blocked_cols = rhs_rows & ~3;
+    int32_t blocked_rows = 0;
+    for (; blocked_rows + 4 <= lhs_rows; blocked_rows += 4)
+    {
+        const float32_t *lhs_block = lhs + (size_t)blocked_rows * rhs_cols;
+        float32_t *dst_block = dst + (size_t)blocked_rows * row_address_offset;
+        for (int32_t c = 0; c < blocked_cols; c += 4)
+        {
+            const float32_t *bias_c = bias ? bias + c : NULL;
+            float32_t acc[16];
+            mat_mult_nt_t_f32_4x4(lhs_block, rhs + (size_t)c * rhs_cols, rhs_cols, acc);
+            for (int32_t i = 0; i < 4; ++i)
+            {
+                float32_t *dst_c = dst_block + (size_t)i * row_address_offset + c;
+                mat_mult_nt_t_f32_store_4(dst_c, acc + 4 * i, bias_c, activation_min, activation_max);
+            }
+        }
+    }
+    if (blocked_rows + 2 <= lhs_rows)
+    {
+        const float32_t *lhs_block = lhs + (size_t)blocked_rows * rhs_cols;
+        float32_t *dst_block = dst + (size_t)blocked_rows * row_address_offset;
+        for (int32_t c = 0; c < blocked_cols; c += 4)
+        {
+            const float32_t *bias_c = bias ? bias + c : NULL;
+            float32_t acc[8];
+            mat_mult_nt_t_f32_2x4(lhs_block, rhs + (size_t)c * rhs_cols, rhs_cols, acc);
+            mat_mult_nt_t_f32_store_4(dst_block + c, acc, bias_c, activation_min, activation_max);
+            mat_mult_nt_t_f32_store_4(
+                dst_block + row_address_offset + c, acc + 4, bias_c, activation_min, activation_max);
+        }
+        blocked_rows += 2;
+    }
+    #endif
+
     for (int32_t r = 0; r < lhs_rows; ++r)
     {
         const float32_t *lhs_row = lhs + (size_t)r * rhs_cols;
@@ -222,6 +417,8 @@ arm_cmsis_nn_status arm_nn_mat_mult_nt_t_f32(const float32_t *__RESTRICT lhs,
             vacc = arm_nn_clamp_mve_f32(vacc, vmin, vmax);
             vst1q(dst_row + c, vacc);
         }
+    #elif defined(ARM_NN_MAT_MULT_NT_T_F32_SCALAR_BLOCKS)
+        int32_t c = (r < blocked_rows) ? blocked_cols : 0;
     #else
         int32_t c = 0;
     #endif
