@@ -38,3 +38,9 @@ void test_fully_connected_k33_k39_n5_f32(void) { fully_connected_k33_k39_n5_f32(
 void test_fully_connected_k39_n5_clamped_f32(void) { fully_connected_k39_n5_clamped_f32(); }
 
 void test_fully_connected_k31_n9_f32(void) { fully_connected_k31_n9_f32(); }
+
+void test_mat_mult_nt_t_row_col_sweep_f32(void) { mat_mult_nt_t_row_col_sweep_f32(); }
+
+void test_mat_mult_nt_t_clamped_f32(void) { mat_mult_nt_t_clamped_f32(); }
+
+void test_mat_mult_nt_t_long_k_f32(void) { mat_mult_nt_t_long_k_f32(); }
