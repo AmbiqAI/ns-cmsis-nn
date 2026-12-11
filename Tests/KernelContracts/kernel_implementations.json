@@ -2,7 +2,7 @@
   "schema": "ns-cmsis-nn/kernel-implementations/1",
   "library_version": "7.50.0",
   "signature_schema": "ns-cmsis-nn/kernel-contracts/1",
-  "signature_sha256": "d1fd3a89777d2e7df45f38ddf98d462291869e57995549274812d2b75615f947",
+  "signature_sha256": "e0d41861fe6746fe7cfa1990e5ac20ca2879333190e25a7a05b35f91c7ac415c",
   "planner_abi": 1,
   "implementations": [
     {

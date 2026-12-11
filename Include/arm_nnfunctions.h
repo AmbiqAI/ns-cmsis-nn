@@ -678,6 +678,72 @@ arm_cmsis_nn_status arm_convolve_1x1_s8_short_k(const cmsis_nn_context *ctx,
                                                 int8_t *output_data);
 
 /**
+ * @brief s8 1x1 convolution with unit stride for processors with the DSP extension and no MVE (Cortex-M4, M7, M33).
+ *        Two pixels x two output channels per block over a widened pixel pair, with the requantization fused; one
+ *        pixel x four channels for an odd last row or a single pixel.
+ *
+ * @param[in, out] ctx            Function context with arm_convolve_1x1_s8_dsp_get_buffer_size() bytes of scratch,
+ *                                all of which may be written; it must not overlap the input or output. ctx->size is
+ *                                not read.
+ * @param[in]      conv_params    Convolution parameters, as for arm_convolve_1x1_s8_fast()
+ * @param[in]      quant_params   Per-channel quantization info
+ * @param[in]      input_dims     Input (activation) tensor dimensions. Format: [N, H, W, C_IN]
+ * @param[in]      input_data     Input (activation) data pointer. Data type: int8
+ * @param[in]      filter_dims    Filter tensor dimensions. Format: [C_OUT, 1, 1, C_IN]
+ * @param[in]      filter_data    Filter data pointer. Data type: int8
+ * @param[in]      bias_dims      Bias tensor dimensions. Format: [C_OUT]; unused
+ * @param[in]      bias_data      Optional bias data pointer. Data type: int32
+ * @param[in]      output_dims    Output tensor dimensions. Format: [N, H, W, C_OUT]
+ * @param[out]     output_data    Output data pointer. Data type: int8
+ *
+ * @return     The function returns one of the following
+ *                <code>ARM_CMSIS_NN_ARG_ERROR</code> - ctx->buf is NULL; a negative N, H, W or C_OUT, a C_IN
+ *                                                      below 1, an output H or W other than the input's, or a pixel
+ *                                                      count past INT32_MAX; an input offset outside
+ *                                                      [-32640, 32640] (the offset input is kept as int16); or an
+ *                                                      activation bound outside int8. Nothing is written
+ *                <code>ARM_CMSIS_NN_NO_IMPL_ERROR</code> - the layer is outside arm_nn_is_convolve_s8_1x1_dsp
+ *                                                          (padding or a stride other than 1 included), or the
+ *                                                          build lacks the DSP extension or unaligned access, has
+ *                                                          MVE, uses RWPI or defines CMSIS_NN_USE_SINGLE_ROUNDING;
+ *                                                          nothing is written
+ *                <code>ARM_CMSIS_NN_SUCCESS</code> - Successful operation
+ *
+ * @details
+ *    - The output is identical to arm_convolve_1x1_s8_fast() (double rounding) for every multiplier and shift; any
+ *      but those TFLite computes (2^30 to 2^31 - 1 with a shift from -31 to -1, or zero with a shift from -31 to 0)
+ *      runs in C.
+ *      Input and output must not overlap. The assembly uses r9, so the build must not reserve it (-ffixed-r9).
+ *    - Gate, as arm_nn_is_convolve_s8_1x1_dsp computes it from the shape alone: a 1x1 kernel with no padding,
+ *      unit stride and dilation, CK equal to C_IN, and C_IN of at least 4.
+ *    - arm_convolve_wrapper_s8() does not route to it: a caller that selects kernels per layer calls it directly
+ *      and falls back to arm_convolve_wrapper_s8() on ARM_CMSIS_NN_NO_IMPL_ERROR.
+ *
+ */
+arm_cmsis_nn_status arm_convolve_1x1_s8_dsp(const cmsis_nn_context *ctx,
+                                            const cmsis_nn_conv_params *conv_params,
+                                            const cmsis_nn_per_channel_quant_params *quant_params,
+                                            const cmsis_nn_dims *input_dims,
+                                            const int8_t *input_data,
+                                            const cmsis_nn_dims *filter_dims,
+                                            const int8_t *filter_data,
+                                            const cmsis_nn_dims *bias_dims,
+                                            const int32_t *bias_data,
+                                            const cmsis_nn_dims *output_dims,
+                                            int8_t *output_data);
+
+/**
+ * @brief Get the required buffer size for arm_convolve_1x1_s8_dsp(): the widened pixel pair (16 bytes per group of
+ *        four input channels) and a parameter table of 768 bytes, plus 4 bytes of alignment.
+ *
+ * @param[in]       input_dims   Input (activation) tensor dimensions. Format: [N, H, W, C_IN]
+ *
+ * @return          The required buffer size in bytes, or -1 when C_IN is negative or the size exceeds INT32_MAX
+ *
+ */
+int32_t arm_convolve_1x1_s8_dsp_get_buffer_size(const cmsis_nn_dims *input_dims);
+
+/**
  * @brief s8 convolution for input depths of 1 to 3, such as the first layer of an image or audio model. It copies
  *        each kernel row with one predicated vector load and multiplies four output channels per step.
  *
