@@ -20,3 +20,19 @@
 #define PW_CH 5
 
 #include "../Utils/pool_window_cases.h"
+
+/* Windows 5 and 7 elements wide, clipped by the padding to every width from 3 to 7: tap-row lengths on both sides of
+   an unroll factor of 4, so a build that unrolled the tap loop would run its unrolled copy and its remainder. */
+void avg_pool_f32_wide_windows(void)
+{
+    pw_fill_input();
+    /* in_h, in_w, ch, k_h, k_w, stride_h, stride_w, pad_h, pad_w, out_h, out_w */
+    const pw_geom cases[] = {
+        {5, 7, PW_CH, 3, 5, 1, 1, 1, 2, 5, 7},
+        {5, 7, PW_CH, 2, 7, 2, 2, 0, 3, 2, 4},
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+    {
+        pw_check_valid(&cases[i], 1);
+    }
+}
