@@ -175,6 +175,18 @@ static inline unsigned clz_u32(unsigned long mask)
     #endif
 #endif
 
+/**
+ * @brief Placed before a loop with a small trip count, such as a filter's taps: clang does not unroll it.
+ *
+ * Clang's unrolled copy of such a loop rarely runs, and the remainder code it adds is slower than the plain loop.
+ * Empty for other compilers.
+ */
+#if defined(__clang__)
+    #define ARM_NN_SHORT_LOOP _Pragma("clang loop unroll(disable)")
+#else
+    #define ARM_NN_SHORT_LOOP
+#endif
+
 #include <stdint.h>
 #include <string.h>
 

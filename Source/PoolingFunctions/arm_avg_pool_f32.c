@@ -138,6 +138,7 @@ arm_cmsis_nn_status arm_avg_pool_f32(const cmsis_nn_context *ctx,
                     float32_t sum = 0.0f;
                     for (int32_t k_y = ker_y_start; k_y < kernel_y_end; k_y++)
                     {
+                        ARM_NN_SHORT_LOOP
                         for (int32_t k_x = ker_x_start; k_x < kernel_x_end; k_x++)
                         {
                             const int32_t idx = (k_x + base_idx_x + (k_y + base_idx_y) * input_x) * channel_in + c;
