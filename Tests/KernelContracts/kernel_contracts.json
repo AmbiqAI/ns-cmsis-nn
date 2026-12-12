@@ -4,7 +4,7 @@
     {
       "name": "arm_abs_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3898,
+      "line": 3964,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -23,7 +23,7 @@
     {
       "name": "arm_abs_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3828,
+      "line": 3894,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -42,7 +42,7 @@
     {
       "name": "arm_add_row_broadcast_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3713,
+      "line": 3779,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -69,7 +69,7 @@
     {
       "name": "arm_add_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4130,
+      "line": 4196,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -96,7 +96,7 @@
     {
       "name": "arm_add_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3685,
+      "line": 3751,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -123,7 +123,7 @@
     {
       "name": "arm_add_scalar_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4175,
+      "line": 4241,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -148,7 +148,7 @@
     {
       "name": "arm_add_scalar_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3757,
+      "line": 3823,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -173,7 +173,7 @@
     {
       "name": "arm_argmax_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7986,
+      "line": 8052,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -186,7 +186,7 @@
     {
       "name": "arm_argmax_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7960,
+      "line": 8026,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -199,7 +199,7 @@
     {
       "name": "arm_argmin_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7999,
+      "line": 8065,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -212,7 +212,7 @@
     {
       "name": "arm_argmin_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7973,
+      "line": 8039,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -225,7 +225,7 @@
     {
       "name": "arm_avgpool_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6411,
+      "line": 6477,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -241,7 +241,7 @@
     {
       "name": "arm_avgpool_s16_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6431,
+      "line": 6497,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -252,7 +252,7 @@
     {
       "name": "arm_avgpool_s16_get_buffer_size_dsp",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6443,
+      "line": 6509,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -263,7 +263,7 @@
     {
       "name": "arm_avgpool_s16_get_buffer_size_mve",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6456,
+      "line": 6522,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -274,7 +274,7 @@
     {
       "name": "arm_avgpool_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6328,
+      "line": 6394,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -290,7 +290,7 @@
     {
       "name": "arm_avgpool_s8_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6349,
+      "line": 6415,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -301,7 +301,7 @@
     {
       "name": "arm_avgpool_s8_get_buffer_size_dsp",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6361,
+      "line": 6427,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -312,7 +312,7 @@
     {
       "name": "arm_avgpool_s8_get_buffer_size_mve",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6374,
+      "line": 6440,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -323,7 +323,7 @@
     {
       "name": "arm_batch_matmul_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7795,
+      "line": 7861,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -341,7 +341,7 @@
     {
       "name": "arm_batch_matmul_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7755,
+      "line": 7821,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -359,7 +359,7 @@
     {
       "name": "arm_batch_matmul_s8_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7820,
+      "line": 7886,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -369,7 +369,7 @@
     {
       "name": "arm_batch_matmul_s8_get_buffer_size_dsp",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7831,
+      "line": 7897,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -379,7 +379,7 @@
     {
       "name": "arm_batch_matmul_s8_get_buffer_size_mve",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7842,
+      "line": 7908,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -389,7 +389,7 @@
     {
       "name": "arm_batch_to_space_nd_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6939,
+      "line": 7005,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -404,7 +404,7 @@
     {
       "name": "arm_batch_to_space_nd_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6915,
+      "line": 6981,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -419,7 +419,7 @@
     {
       "name": "arm_broadcast_to_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8573,
+      "line": 8639,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -431,7 +431,7 @@
     {
       "name": "arm_broadcast_to_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8560,
+      "line": 8626,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -443,7 +443,7 @@
     {
       "name": "arm_clamp_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5803,
+      "line": 5869,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -457,7 +457,7 @@
     {
       "name": "arm_clamp_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5785,
+      "line": 5851,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -471,7 +471,7 @@
     {
       "name": "arm_comparison_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5260,
+      "line": 5326,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -495,7 +495,7 @@
     {
       "name": "arm_comparison_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5217,
+      "line": 5283,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -519,7 +519,7 @@
     {
       "name": "arm_concatenation_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7237,
+      "line": 7303,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -535,7 +535,7 @@
     {
       "name": "arm_concatenation_s32",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7262,
+      "line": 7328,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -551,7 +551,7 @@
     {
       "name": "arm_concatenation_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7212,
+      "line": 7278,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -567,7 +567,7 @@
     {
       "name": "arm_concatenation_s8_w",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7187,
+      "line": 7253,
       "guards": [],
       "returns": "void",
       "params": [
@@ -583,7 +583,7 @@
     {
       "name": "arm_concatenation_s8_x",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7050,
+      "line": 7116,
       "guards": [],
       "returns": "void",
       "params": [
@@ -600,7 +600,7 @@
     {
       "name": "arm_concatenation_s8_y",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7097,
+      "line": 7163,
       "guards": [],
       "returns": "void",
       "params": [
@@ -617,7 +617,7 @@
     {
       "name": "arm_concatenation_s8_z",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7144,
+      "line": 7210,
       "guards": [],
       "returns": "void",
       "params": [
@@ -634,7 +634,7 @@
     {
       "name": "arm_convolve_1_x_n_s4",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1823,
+      "line": 1889,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -654,7 +654,7 @@
     {
       "name": "arm_convolve_1_x_n_s4_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1874,
+      "line": 1940,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -667,7 +667,7 @@
     {
       "name": "arm_convolve_1_x_n_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1582,
+      "line": 1648,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -688,7 +688,7 @@
     {
       "name": "arm_convolve_1_x_n_s8_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1852,
+      "line": 1918,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -701,7 +701,7 @@
     {
       "name": "arm_convolve_1x1_out_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1756,
+      "line": 1822,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -722,7 +722,7 @@
     {
       "name": "arm_convolve_1x1_out_s8_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1785,
+      "line": 1851,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -732,7 +732,7 @@
     {
       "name": "arm_convolve_1x1_s16_ns_np_nd",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1215,
+      "line": 1281,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -752,7 +752,7 @@
     {
       "name": "arm_convolve_1x1_s4",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1356,
+      "line": 1422,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -772,7 +772,7 @@
     {
       "name": "arm_convolve_1x1_s4_fast",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1316,
+      "line": 1382,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -792,7 +792,7 @@
     {
       "name": "arm_convolve_1x1_s4_fast_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1448,
+      "line": 1514,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -802,7 +802,7 @@
     {
       "name": "arm_convolve_1x1_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1510,
+      "line": 1576,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -821,9 +821,39 @@
       ]
     },
     {
+      "name": "arm_convolve_1x1_s8_dsp",
+      "header": "Include/arm_nnfunctions.h",
+      "line": 723,
+      "guards": [],
+      "returns": "arm_cmsis_nn_status",
+      "params": [
+        {"direction": "in,out", "name": "ctx", "type": "const cmsis_nn_context *"},
+        {"direction": "in", "name": "conv_params", "type": "const cmsis_nn_conv_params *"},
+        {"direction": "in", "name": "quant_params", "type": "const cmsis_nn_per_channel_quant_params *"},
+        {"direction": "in", "name": "input_dims", "type": "const cmsis_nn_dims *"},
+        {"direction": "in", "name": "input_data", "type": "const int8_t *"},
+        {"direction": "in", "name": "filter_dims", "type": "const cmsis_nn_dims *"},
+        {"direction": "in", "name": "filter_data", "type": "const int8_t *"},
+        {"direction": "in", "name": "bias_dims", "type": "const cmsis_nn_dims *"},
+        {"direction": "in", "name": "bias_data", "type": "const int32_t *"},
+        {"direction": "in", "name": "output_dims", "type": "const cmsis_nn_dims *"},
+        {"direction": "out", "name": "output_data", "type": "int8_t *"}
+      ]
+    },
+    {
+      "name": "arm_convolve_1x1_s8_dsp_get_buffer_size",
+      "header": "Include/arm_nnfunctions.h",
+      "line": 744,
+      "guards": [],
+      "returns": "int32_t",
+      "params": [
+        {"direction": "in", "name": "input_dims", "type": "const cmsis_nn_dims *"}
+      ]
+    },
+    {
       "name": "arm_convolve_1x1_s8_fast",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1427,
+      "line": 1493,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -844,7 +874,7 @@
     {
       "name": "arm_convolve_1x1_s8_fast_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1459,
+      "line": 1525,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -895,7 +925,7 @@
     {
       "name": "arm_convolve_even_s4_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 816,
+      "line": 882,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -906,7 +936,7 @@
     {
       "name": "arm_convolve_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1172,
+      "line": 1238,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -926,7 +956,7 @@
     {
       "name": "arm_convolve_s16_fast_small_kernel",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1258,
+      "line": 1324,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -946,7 +976,7 @@
     {
       "name": "arm_convolve_s16_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1283,
+      "line": 1349,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -997,7 +1027,7 @@
     {
       "name": "arm_convolve_s4_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 801,
+      "line": 867,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -1030,7 +1060,7 @@
     {
       "name": "arm_convolve_s8_3x3_c16_s1",
       "header": "Include/arm_nnfunctions.h",
-      "line": 775,
+      "line": 841,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1052,7 +1082,7 @@
     {
       "name": "arm_convolve_s8_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 832,
+      "line": 898,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -1074,7 +1104,7 @@
     {
       "name": "arm_convolve_s8_get_weights_sum_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 845,
+      "line": 911,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -1084,7 +1114,7 @@
     {
       "name": "arm_convolve_s8_small_cin",
       "header": "Include/arm_nnfunctions.h",
-      "line": 723,
+      "line": 789,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1106,7 +1136,7 @@
     {
       "name": "arm_convolve_weight_sum",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1638,
+      "line": 1704,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1300,7 +1330,7 @@
     {
       "name": "arm_depth_to_space_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6840,
+      "line": 6906,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1314,7 +1344,7 @@
     {
       "name": "arm_depth_to_space_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6818,
+      "line": 6884,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1328,7 +1358,7 @@
     {
       "name": "arm_depthwise_conv_3x3_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2523,
+      "line": 2589,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1348,7 +1378,7 @@
     {
       "name": "arm_depthwise_conv_fast_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2462,
+      "line": 2528,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1368,7 +1398,7 @@
     {
       "name": "arm_depthwise_conv_fast_s16_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2487,
+      "line": 2553,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -1379,7 +1409,7 @@
     {
       "name": "arm_depthwise_conv_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2280,
+      "line": 2346,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1399,7 +1429,7 @@
     {
       "name": "arm_depthwise_conv_s4",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2230,
+      "line": 2296,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1419,7 +1449,7 @@
     {
       "name": "arm_depthwise_conv_s4_opt",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2943,
+      "line": 3009,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1439,7 +1469,7 @@
     {
       "name": "arm_depthwise_conv_s4_opt_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2984,
+      "line": 3050,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -1450,7 +1480,7 @@
     {
       "name": "arm_depthwise_conv_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2186,
+      "line": 2252,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1470,7 +1500,7 @@
     {
       "name": "arm_depthwise_conv_s8_opt",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2613,
+      "line": 2679,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1491,7 +1521,7 @@
     {
       "name": "arm_depthwise_conv_s8_opt_3x3",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2824,
+      "line": 2890,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1512,7 +1542,7 @@
     {
       "name": "arm_depthwise_conv_s8_opt_3x3_c64_s1",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2870,
+      "line": 2936,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1533,7 +1563,7 @@
     {
       "name": "arm_depthwise_conv_s8_opt_3x3_c64_s1_supported",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2772,
+      "line": 2838,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -1546,7 +1576,7 @@
     {
       "name": "arm_depthwise_conv_s8_opt_3x3_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2897,
+      "line": 2963,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -1556,7 +1586,7 @@
     {
       "name": "arm_depthwise_conv_s8_opt_3x3_supported",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2752,
+      "line": 2818,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -1569,7 +1599,7 @@
     {
       "name": "arm_depthwise_conv_s8_opt_channelwise",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2723,
+      "line": 2789,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1590,7 +1620,7 @@
     {
       "name": "arm_depthwise_conv_s8_opt_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2968,
+      "line": 3034,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -1601,7 +1631,7 @@
     {
       "name": "arm_depthwise_conv_s8_opt_planar",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2686,
+      "line": 2752,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1622,7 +1652,7 @@
     {
       "name": "arm_depthwise_conv_s8_opt_planar_supported",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2650,
+      "line": 2716,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -1635,7 +1665,7 @@
     {
       "name": "arm_depthwise_conv_wrapper_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2335,
+      "line": 2401,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1655,7 +1685,7 @@
     {
       "name": "arm_depthwise_conv_wrapper_s16_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2372,
+      "line": 2438,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -1668,7 +1698,7 @@
     {
       "name": "arm_depthwise_conv_wrapper_s16_get_buffer_size_dsp",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2388,
+      "line": 2454,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -1681,7 +1711,7 @@
     {
       "name": "arm_depthwise_conv_wrapper_s16_get_buffer_size_mve",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2405,
+      "line": 2471,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -1694,7 +1724,7 @@
     {
       "name": "arm_depthwise_conv_wrapper_s4",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2013,
+      "line": 2079,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1714,7 +1744,7 @@
     {
       "name": "arm_depthwise_conv_wrapper_s4_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2112,
+      "line": 2178,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -1727,7 +1757,7 @@
     {
       "name": "arm_depthwise_conv_wrapper_s4_get_buffer_size_dsp",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2129,
+      "line": 2195,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -1740,7 +1770,7 @@
     {
       "name": "arm_depthwise_conv_wrapper_s4_get_buffer_size_mve",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2147,
+      "line": 2213,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -1753,7 +1783,7 @@
     {
       "name": "arm_depthwise_conv_wrapper_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1964,
+      "line": 2030,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1774,7 +1804,7 @@
     {
       "name": "arm_depthwise_conv_wrapper_s8_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2052,
+      "line": 2118,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -1787,7 +1817,7 @@
     {
       "name": "arm_depthwise_conv_wrapper_s8_get_buffer_size_dsp",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2068,
+      "line": 2134,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -1800,7 +1830,7 @@
     {
       "name": "arm_depthwise_conv_wrapper_s8_get_buffer_size_mve",
       "header": "Include/arm_nnfunctions.h",
-      "line": 2084,
+      "line": 2150,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -1813,7 +1843,7 @@
     {
       "name": "arm_depthwise_convolve_weight_sum",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1690,
+      "line": 1756,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1831,7 +1861,7 @@
     {
       "name": "arm_dequantize_f16_bits_f32",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8279,
+      "line": 8345,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1843,7 +1873,7 @@
     {
       "name": "arm_dequantize_s16_f32",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8249,
+      "line": 8315,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1857,7 +1887,7 @@
     {
       "name": "arm_dequantize_s8_f32",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8226,
+      "line": 8292,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1871,7 +1901,7 @@
     {
       "name": "arm_dynamic_update_slice_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8815,
+      "line": 8881,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1885,7 +1915,7 @@
     {
       "name": "arm_dynamic_update_slice_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8797,
+      "line": 8863,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1899,7 +1929,7 @@
     {
       "name": "arm_elementwise_add_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4217,
+      "line": 4283,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1924,7 +1954,7 @@
     {
       "name": "arm_elementwise_add_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3797,
+      "line": 3863,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1949,7 +1979,7 @@
     {
       "name": "arm_elementwise_mul_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4825,
+      "line": 4891,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1969,7 +1999,7 @@
     {
       "name": "arm_elementwise_mul_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4734,
+      "line": 4800,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -1989,7 +2019,7 @@
     {
       "name": "arm_elementwise_prelu_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6244,
+      "line": 6310,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2009,7 +2039,7 @@
     {
       "name": "arm_elementwise_prelu_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6152,
+      "line": 6218,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2029,7 +2059,7 @@
     {
       "name": "arm_elementwise_squared_difference_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4615,
+      "line": 4681,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2054,7 +2084,7 @@
     {
       "name": "arm_elementwise_squared_difference_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4483,
+      "line": 4549,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2079,7 +2109,7 @@
     {
       "name": "arm_elementwise_sub_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4351,
+      "line": 4417,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2104,7 +2134,7 @@
     {
       "name": "arm_elementwise_sub_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4083,
+      "line": 4149,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2129,7 +2159,7 @@
     {
       "name": "arm_equal_bool",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5117,
+      "line": 5183,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2144,7 +2174,7 @@
     {
       "name": "arm_equal_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5534,
+      "line": 5600,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2167,7 +2197,7 @@
     {
       "name": "arm_equal_s32",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5042,
+      "line": 5108,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2182,7 +2212,7 @@
     {
       "name": "arm_equal_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5300,
+      "line": 5366,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2205,7 +2235,7 @@
     {
       "name": "arm_fully_connected_per_channel_packed_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3266,
+      "line": 3332,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2221,7 +2251,7 @@
     {
       "name": "arm_fully_connected_per_channel_packed_s8_get_packed_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3206,
+      "line": 3272,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -2231,7 +2261,7 @@
     {
       "name": "arm_fully_connected_per_channel_packed_s8_pack",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3226,
+      "line": 3292,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2245,7 +2275,7 @@
     {
       "name": "arm_fully_connected_per_channel_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3514,
+      "line": 3580,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2265,7 +2295,7 @@
     {
       "name": "arm_fully_connected_per_channel_s16_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3623,
+      "line": 3689,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -2275,7 +2305,7 @@
     {
       "name": "arm_fully_connected_per_channel_s16_get_buffer_size_dsp",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3635,
+      "line": 3701,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -2285,7 +2315,7 @@
     {
       "name": "arm_fully_connected_per_channel_s16_get_buffer_size_mve",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3647,
+      "line": 3713,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -2295,7 +2325,7 @@
     {
       "name": "arm_fully_connected_per_channel_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3179,
+      "line": 3245,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2315,7 +2345,7 @@
     {
       "name": "arm_fully_connected_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3457,
+      "line": 3523,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2335,7 +2365,7 @@
     {
       "name": "arm_fully_connected_s16_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3592,
+      "line": 3658,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -2345,7 +2375,7 @@
     {
       "name": "arm_fully_connected_s16_get_buffer_size_dsp",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3602,
+      "line": 3668,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -2355,7 +2385,7 @@
     {
       "name": "arm_fully_connected_s16_get_buffer_size_mve",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3612,
+      "line": 3678,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -2365,7 +2395,7 @@
     {
       "name": "arm_fully_connected_s4",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3034,
+      "line": 3100,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2385,7 +2415,7 @@
     {
       "name": "arm_fully_connected_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3106,
+      "line": 3172,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2405,7 +2435,7 @@
     {
       "name": "arm_fully_connected_s8_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3398,
+      "line": 3464,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -2415,7 +2445,7 @@
     {
       "name": "arm_fully_connected_s8_get_buffer_size_dsp",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3409,
+      "line": 3475,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -2425,7 +2455,7 @@
     {
       "name": "arm_fully_connected_s8_get_buffer_size_mve",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3420,
+      "line": 3486,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -2435,7 +2465,7 @@
     {
       "name": "arm_fully_connected_wrapper_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3574,
+      "line": 3640,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2455,7 +2485,7 @@
     {
       "name": "arm_fully_connected_wrapper_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3337,
+      "line": 3403,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2475,7 +2505,7 @@
     {
       "name": "arm_gather_nd_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8500,
+      "line": 8566,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2491,7 +2521,7 @@
     {
       "name": "arm_gather_nd_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8475,
+      "line": 8541,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2507,7 +2537,7 @@
     {
       "name": "arm_gather_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8450,
+      "line": 8516,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2523,7 +2553,7 @@
     {
       "name": "arm_gather_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8425,
+      "line": 8491,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2539,7 +2569,7 @@
     {
       "name": "arm_greater_equal_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5651,
+      "line": 5717,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2562,7 +2592,7 @@
     {
       "name": "arm_greater_equal_s32",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5075,
+      "line": 5141,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2577,7 +2607,7 @@
     {
       "name": "arm_greater_equal_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5417,
+      "line": 5483,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2600,7 +2630,7 @@
     {
       "name": "arm_greater_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5612,
+      "line": 5678,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2623,7 +2653,7 @@
     {
       "name": "arm_greater_s32",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5064,
+      "line": 5130,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2638,7 +2668,7 @@
     {
       "name": "arm_greater_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5378,
+      "line": 5444,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2661,7 +2691,7 @@
     {
       "name": "arm_hard_swish_compat_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6028,
+      "line": 6094,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2679,7 +2709,7 @@
     {
       "name": "arm_hard_swish_precise_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6091,
+      "line": 6157,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2698,7 +2728,7 @@
     {
       "name": "arm_hard_swish_precise_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6059,
+      "line": 6125,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2717,7 +2747,7 @@
     {
       "name": "arm_leaky_relu_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5941,
+      "line": 6007,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2735,7 +2765,7 @@
     {
       "name": "arm_leaky_relu_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5916,
+      "line": 5982,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2753,7 +2783,7 @@
     {
       "name": "arm_less_equal_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5729,
+      "line": 5795,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2776,7 +2806,7 @@
     {
       "name": "arm_less_equal_s32",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5097,
+      "line": 5163,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2791,7 +2821,7 @@
     {
       "name": "arm_less_equal_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5495,
+      "line": 5561,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2814,7 +2844,7 @@
     {
       "name": "arm_less_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5690,
+      "line": 5756,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2837,7 +2867,7 @@
     {
       "name": "arm_less_s32",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5086,
+      "line": 5152,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2852,7 +2882,7 @@
     {
       "name": "arm_less_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5456,
+      "line": 5522,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2875,7 +2905,7 @@
     {
       "name": "arm_logical_and_bool",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4966,
+      "line": 5032,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2890,7 +2920,7 @@
     {
       "name": "arm_logical_not_bool",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5021,
+      "line": 5087,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2902,7 +2932,7 @@
     {
       "name": "arm_logical_or_bool",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4983,
+      "line": 5049,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2917,7 +2947,7 @@
     {
       "name": "arm_logistic_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5962,
+      "line": 6028,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2931,7 +2961,7 @@
     {
       "name": "arm_lstm_unidirectional_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7652,
+      "line": 7718,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2944,7 +2974,7 @@
     {
       "name": "arm_lstm_unidirectional_s16_temp1_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7699,
+      "line": 7765,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -2954,7 +2984,7 @@
     {
       "name": "arm_lstm_unidirectional_s16_temp2_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7708,
+      "line": 7774,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -2964,7 +2994,7 @@
     {
       "name": "arm_lstm_unidirectional_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7630,
+      "line": 7696,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -2977,7 +3007,7 @@
     {
       "name": "arm_lstm_unidirectional_s8_temp1_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7678,
+      "line": 7744,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -2987,7 +3017,7 @@
     {
       "name": "arm_lstm_unidirectional_s8_temp2_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7688,
+      "line": 7754,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -2997,7 +3027,7 @@
     {
       "name": "arm_max_pool_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6526,
+      "line": 6592,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3013,7 +3043,7 @@
     {
       "name": "arm_max_pool_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6488,
+      "line": 6554,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3029,7 +3059,7 @@
     {
       "name": "arm_maximum_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4937,
+      "line": 5003,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3045,7 +3075,7 @@
     {
       "name": "arm_maximum_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4883,
+      "line": 4949,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3061,7 +3091,7 @@
     {
       "name": "arm_mean_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7940,
+      "line": 8006,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3079,7 +3109,7 @@
     {
       "name": "arm_mean_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7913,
+      "line": 7979,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3097,7 +3127,7 @@
     {
       "name": "arm_minimum_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4910,
+      "line": 4976,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3113,7 +3143,7 @@
     {
       "name": "arm_minimum_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4856,
+      "line": 4922,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3129,7 +3159,7 @@
     {
       "name": "arm_mirror_pad_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8645,
+      "line": 8711,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3141,7 +3171,7 @@
     {
       "name": "arm_mirror_pad_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8633,
+      "line": 8699,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3153,7 +3183,7 @@
     {
       "name": "arm_mul_row_broadcast_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4675,
+      "line": 4741,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3175,7 +3205,7 @@
     {
       "name": "arm_mul_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4766,
+      "line": 4832,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3197,7 +3227,7 @@
     {
       "name": "arm_mul_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4652,
+      "line": 4718,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3219,7 +3249,7 @@
     {
       "name": "arm_mul_scalar_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4796,
+      "line": 4862,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3239,7 +3269,7 @@
     {
       "name": "arm_mul_scalar_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4705,
+      "line": 4771,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3259,7 +3289,7 @@
     {
       "name": "arm_nn_activation_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5998,
+      "line": 6064,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3273,7 +3303,7 @@
     {
       "name": "arm_nn_cast_bool_s32",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4999,
+      "line": 5065,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3285,7 +3315,7 @@
     {
       "name": "arm_nn_count_true",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5010,
+      "line": 5076,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3297,7 +3327,7 @@
     {
       "name": "arm_not_equal_bool",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5137,
+      "line": 5203,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3312,7 +3342,7 @@
     {
       "name": "arm_not_equal_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5573,
+      "line": 5639,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3335,7 +3365,7 @@
     {
       "name": "arm_not_equal_s32",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5053,
+      "line": 5119,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3350,7 +3380,7 @@
     {
       "name": "arm_not_equal_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5339,
+      "line": 5405,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3373,7 +3403,7 @@
     {
       "name": "arm_pad_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7882,
+      "line": 7948,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3388,7 +3418,7 @@
     {
       "name": "arm_pad_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7862,
+      "line": 7928,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3403,7 +3433,7 @@
     {
       "name": "arm_prelu_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6214,
+      "line": 6280,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3425,7 +3455,7 @@
     {
       "name": "arm_prelu_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6122,
+      "line": 6188,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3447,7 +3477,7 @@
     {
       "name": "arm_prelu_scalar_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6273,
+      "line": 6339,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3468,7 +3498,7 @@
     {
       "name": "arm_prelu_scalar_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6181,
+      "line": 6247,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3489,7 +3519,7 @@
     {
       "name": "arm_quantize_f32_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8115,
+      "line": 8181,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3503,7 +3533,7 @@
     {
       "name": "arm_quantize_f32_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8095,
+      "line": 8161,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3517,7 +3547,7 @@
     {
       "name": "arm_reduce_all_bool",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5184,
+      "line": 5250,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3531,7 +3561,7 @@
     {
       "name": "arm_reduce_any_bool",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5161,
+      "line": 5227,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3545,7 +3575,7 @@
     {
       "name": "arm_reduce_max_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8032,
+      "line": 8098,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3559,7 +3589,7 @@
     {
       "name": "arm_reduce_max_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8014,
+      "line": 8080,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3573,7 +3603,7 @@
     {
       "name": "arm_reduce_min_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8068,
+      "line": 8134,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3587,7 +3617,7 @@
     {
       "name": "arm_reduce_min_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8050,
+      "line": 8116,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3601,7 +3631,7 @@
     {
       "name": "arm_relu6_q7",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5764,
+      "line": 5830,
       "guards": [],
       "returns": "void",
       "params": [
@@ -3612,7 +3642,7 @@
     {
       "name": "arm_relu_generic_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5891,
+      "line": 5957,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3630,7 +3660,7 @@
     {
       "name": "arm_relu_generic_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5845,
+      "line": 5911,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3648,7 +3678,7 @@
     {
       "name": "arm_relu_q15",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5771,
+      "line": 5837,
       "guards": [],
       "returns": "void",
       "params": [
@@ -3659,7 +3689,7 @@
     {
       "name": "arm_relu_q7",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5757,
+      "line": 5823,
       "guards": [],
       "returns": "void",
       "params": [
@@ -3670,7 +3700,7 @@
     {
       "name": "arm_relu_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5868,
+      "line": 5934,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3686,7 +3716,7 @@
     {
       "name": "arm_relu_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5822,
+      "line": 5888,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3702,7 +3732,7 @@
     {
       "name": "arm_requantize_s16_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8198,
+      "line": 8264,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3718,7 +3748,7 @@
     {
       "name": "arm_requantize_s8_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8131,
+      "line": 8197,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3734,7 +3764,7 @@
     {
       "name": "arm_requantize_s8_u8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8154,
+      "line": 8220,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3750,7 +3780,7 @@
     {
       "name": "arm_requantize_u8_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8177,
+      "line": 8243,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3766,7 +3796,7 @@
     {
       "name": "arm_reshape_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6655,
+      "line": 6721,
       "guards": [],
       "returns": "void",
       "params": [
@@ -3778,7 +3808,7 @@
     {
       "name": "arm_resize_bilinear_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6674,
+      "line": 6740,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3792,7 +3822,7 @@
     {
       "name": "arm_resize_bilinear_s8_pow2",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6694,
+      "line": 6760,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3806,7 +3836,7 @@
     {
       "name": "arm_resize_nearest_neighbor_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6749,
+      "line": 6815,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3823,7 +3853,7 @@
     {
       "name": "arm_resize_nearest_neighbor_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6720,
+      "line": 6786,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3840,7 +3870,7 @@
     {
       "name": "arm_reverse_sequence_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8775,
+      "line": 8841,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3853,7 +3883,7 @@
     {
       "name": "arm_reverse_sequence_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8759,
+      "line": 8825,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3866,7 +3896,7 @@
     {
       "name": "arm_rsqrt_s16_per_op",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3924,
+      "line": 3990,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3883,7 +3913,7 @@
     {
       "name": "arm_rsqrt_s16_universal",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3958,
+      "line": 4024,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3903,7 +3933,7 @@
     {
       "name": "arm_scatter_nd_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8613,
+      "line": 8679,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3916,7 +3946,7 @@
     {
       "name": "arm_scatter_nd_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8597,
+      "line": 8663,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3929,7 +3959,7 @@
     {
       "name": "arm_select_v2_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8734,
+      "line": 8800,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3943,7 +3973,7 @@
     {
       "name": "arm_select_v2_s32",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8698,
+      "line": 8764,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3957,7 +3987,7 @@
     {
       "name": "arm_select_v2_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8716,
+      "line": 8782,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3971,7 +4001,7 @@
     {
       "name": "arm_softmax_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6610,
+      "line": 6676,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -3987,7 +4017,7 @@
     {
       "name": "arm_softmax_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6554,
+      "line": 6620,
       "guards": [],
       "returns": "void",
       "params": [
@@ -4003,7 +4033,7 @@
     {
       "name": "arm_softmax_s8_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6576,
+      "line": 6642,
       "guards": [],
       "returns": "void",
       "params": [
@@ -4019,7 +4049,7 @@
     {
       "name": "arm_softmax_u8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6633,
+      "line": 6699,
       "guards": [],
       "returns": "void",
       "params": [
@@ -4035,7 +4065,7 @@
     {
       "name": "arm_space_to_batch_nd_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6890,
+      "line": 6956,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4051,7 +4081,7 @@
     {
       "name": "arm_space_to_batch_nd_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6864,
+      "line": 6930,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4067,7 +4097,7 @@
     {
       "name": "arm_space_to_depth_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6796,
+      "line": 6862,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4081,7 +4111,7 @@
     {
       "name": "arm_space_to_depth_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6774,
+      "line": 6840,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4095,7 +4125,7 @@
     {
       "name": "arm_split_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7308,
+      "line": 7374,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4111,7 +4141,7 @@
     {
       "name": "arm_split_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7285,
+      "line": 7351,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4127,7 +4157,7 @@
     {
       "name": "arm_sqrt_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3858,
+      "line": 3924,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4140,7 +4170,7 @@
     {
       "name": "arm_sqrt_s16_tablefree",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3881,
+      "line": 3947,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4153,7 +4183,7 @@
     {
       "name": "arm_sqrt_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3847,
+      "line": 3913,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4166,7 +4196,7 @@
     {
       "name": "arm_squared_difference_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4529,
+      "line": 4595,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4193,7 +4223,7 @@
     {
       "name": "arm_squared_difference_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4397,
+      "line": 4463,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4220,7 +4250,7 @@
     {
       "name": "arm_squared_difference_scalar_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4573,
+      "line": 4639,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4245,7 +4275,7 @@
     {
       "name": "arm_squared_difference_scalar_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4441,
+      "line": 4507,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4270,7 +4300,7 @@
     {
       "name": "arm_strided_slice_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8357,
+      "line": 8423,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4285,7 +4315,7 @@
     {
       "name": "arm_strided_slice_s32",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8396,
+      "line": 8462,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4300,7 +4330,7 @@
     {
       "name": "arm_strided_slice_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8318,
+      "line": 8384,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4315,7 +4345,7 @@
     {
       "name": "arm_sub_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4264,
+      "line": 4330,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4342,7 +4372,7 @@
     {
       "name": "arm_sub_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3999,
+      "line": 4065,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4369,7 +4399,7 @@
     {
       "name": "arm_sub_scalar_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4309,
+      "line": 4375,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4394,7 +4424,7 @@
     {
       "name": "arm_sub_scalar_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 4043,
+      "line": 4109,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4419,7 +4449,7 @@
     {
       "name": "arm_svdf_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7400,
+      "line": 7466,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4446,7 +4476,7 @@
     {
       "name": "arm_svdf_s8_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7505,
+      "line": 7571,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -4456,7 +4486,7 @@
     {
       "name": "arm_svdf_s8_get_buffer_size_dsp",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7516,
+      "line": 7582,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -4466,7 +4496,7 @@
     {
       "name": "arm_svdf_s8_get_buffer_size_mve",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7527,
+      "line": 7593,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -4476,7 +4506,7 @@
     {
       "name": "arm_svdf_s8_input_ctx_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7550,
+      "line": 7616,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -4487,7 +4517,7 @@
     {
       "name": "arm_svdf_s8_output_ctx_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7580,
+      "line": 7646,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -4499,7 +4529,7 @@
     {
       "name": "arm_svdf_state_s16_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7472,
+      "line": 7538,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4525,7 +4555,7 @@
     {
       "name": "arm_svdf_state_s16_s8_input_ctx_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7593,
+      "line": 7659,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -4536,7 +4566,7 @@
     {
       "name": "arm_svdf_state_s16_s8_output_ctx_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7603,
+      "line": 7669,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -4548,7 +4578,7 @@
     {
       "name": "arm_tanh_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 5979,
+      "line": 6045,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4562,7 +4592,7 @@
     {
       "name": "arm_tile_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8539,
+      "line": 8605,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4574,7 +4604,7 @@
     {
       "name": "arm_tile_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8527,
+      "line": 8593,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4586,7 +4616,7 @@
     {
       "name": "arm_transpose_conv_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1097,
+      "line": 1163,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4607,7 +4637,7 @@
     {
       "name": "arm_transpose_conv_s16_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1122,
+      "line": 1188,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -4620,7 +4650,7 @@
     {
       "name": "arm_transpose_conv_s16_get_buffer_size_mve",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1135,
+      "line": 1201,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -4633,7 +4663,7 @@
     {
       "name": "arm_transpose_conv_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 974,
+      "line": 1040,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4654,7 +4684,7 @@
     {
       "name": "arm_transpose_conv_s8_get_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1004,
+      "line": 1070,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -4667,7 +4697,7 @@
     {
       "name": "arm_transpose_conv_s8_get_buffer_size_mve",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1033,
+      "line": 1099,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -4680,7 +4710,7 @@
     {
       "name": "arm_transpose_conv_s8_get_reverse_conv_buffer_size",
       "header": "Include/arm_nnfunctions.h",
-      "line": 1020,
+      "line": 1086,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -4692,7 +4722,7 @@
     {
       "name": "arm_transpose_conv_wrapper_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 915,
+      "line": 981,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4714,7 +4744,7 @@
     {
       "name": "arm_transpose_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 7001,
+      "line": 7067,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4728,7 +4758,7 @@
     {
       "name": "arm_transpose_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 6973,
+      "line": 7039,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4742,7 +4772,7 @@
     {
       "name": "arm_vector_sum_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3361,
+      "line": 3427,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4758,7 +4788,7 @@
     {
       "name": "arm_vector_sum_s8_s64",
       "header": "Include/arm_nnfunctions.h",
-      "line": 3380,
+      "line": 3446,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4773,7 +4803,7 @@
     {
       "name": "arm_where_s16",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8677,
+      "line": 8743,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -4786,7 +4816,7 @@
     {
       "name": "arm_where_s8",
       "header": "Include/arm_nnfunctions.h",
-      "line": 8663,
+      "line": 8729,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -8695,7 +8725,7 @@
     {
       "name": "arm_elementwise_mul_acc_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3895,
+      "line": 3916,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -8715,7 +8745,7 @@
     {
       "name": "arm_elementwise_mul_s16_batch_offset",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3868,
+      "line": 3889,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -8733,7 +8763,7 @@
     {
       "name": "arm_elementwise_mul_s16_s8",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3842,
+      "line": 3863,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -8751,7 +8781,7 @@
     {
       "name": "arm_nn_convolve_s8_args_invalid",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 1739,
+      "line": 1760,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -8786,7 +8816,7 @@
     {
       "name": "arm_nn_depthwise_conv_nt_t_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 1967,
+      "line": 1988,
       "guards": [],
       "returns": "int16_t *",
       "params": [
@@ -8805,7 +8835,7 @@
     {
       "name": "arm_nn_depthwise_conv_nt_t_s4",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 1931,
+      "line": 1952,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -8850,7 +8880,7 @@
     {
       "name": "arm_nn_depthwise_conv_s16_mve",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3481,
+      "line": 3502,
       "guards": ["defined(ARM_MATH_MVEI)", "!defined(ARM_MATH_AUTOVECTORIZE)"],
       "returns": "bool",
       "params": [
@@ -8888,7 +8918,7 @@
     {
       "name": "arm_nn_depthwise_conv_s8_planar",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 1894,
+      "line": 1915,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -8907,7 +8937,7 @@
     {
       "name": "arm_nn_depthwise_conv_s8_planar_bytes",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 1869,
+      "line": 1890,
       "guards": [],
       "returns": "int32_t",
       "params": [
@@ -8920,7 +8950,7 @@
     {
       "name": "arm_nn_lstm_calculate_gate_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3759,
+      "line": 3780,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -8935,7 +8965,7 @@
     {
       "name": "arm_nn_lstm_calculate_gate_s8_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3738,
+      "line": 3759,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -8950,7 +8980,7 @@
     {
       "name": "arm_nn_lstm_step_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3717,
+      "line": 3738,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -8965,7 +8995,7 @@
     {
       "name": "arm_nn_lstm_step_s8",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3693,
+      "line": 3714,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -9034,7 +9064,7 @@
     {
       "name": "arm_nn_mat_mult_kernel_row_offset_s8_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 2634,
+      "line": 2655,
       "guards": [],
       "returns": "int8_t *",
       "params": [
@@ -9076,7 +9106,7 @@
     {
       "name": "arm_nn_mat_mult_kernel_s4_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 2560,
+      "line": 2581,
       "guards": [],
       "returns": "int8_t *",
       "params": [
@@ -9096,7 +9126,7 @@
     {
       "name": "arm_nn_mat_mult_kernel_s8_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 2594,
+      "line": 2615,
       "guards": [],
       "returns": "int8_t *",
       "params": [
@@ -9274,7 +9304,7 @@
     {
       "name": "arm_nn_softmax_common_s8",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 2663,
+      "line": 2684,
       "guards": [],
       "returns": "void",
       "params": [
@@ -9291,7 +9321,7 @@
     {
       "name": "arm_nn_transpose_conv_row_s8_s32",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 2003,
+      "line": 2024,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -9315,7 +9345,7 @@
     {
       "name": "arm_nn_vec_mat_mul_result_acc_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3815,
+      "line": 3836,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [
@@ -9334,7 +9364,7 @@
     {
       "name": "arm_nn_vec_mat_mul_result_acc_s8_s16",
       "header": "Include/arm_nnsupportfunctions.h",
-      "line": 3785,
+      "line": 3806,
       "guards": [],
       "returns": "arm_cmsis_nn_status",
       "params": [

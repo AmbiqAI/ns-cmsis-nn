@@ -213,6 +213,19 @@ int32_t arm_convolve_1x1_out_s8_get_buffer_size(const cmsis_nn_dims *filter_dims
 #endif
 }
 
+int32_t arm_convolve_1x1_s8_dsp_get_buffer_size(const cmsis_nn_dims *input_dims)
+{
+    /* The widened pixel pair, four int16 pairs per group of four input channels with the last group padded; the
+       parameter table; 4 bytes to align the start. The same on every build, for planners. */
+    const int64_t bytes =
+        16 * (((int64_t)input_dims->c + 3) / 4) + 24 * (int64_t)ARM_NN_CONV_1X1_S8_DSP_TABLE_PAIRS + 4;
+    if (input_dims->c < 0 || bytes > INT32_MAX)
+    {
+        return -1;
+    }
+    return (int32_t)bytes;
+}
+
 int32_t arm_convolve_1x1_s8_fast_get_buffer_size(const cmsis_nn_dims *input_dims)
 {
     // Validated once here, ahead of the dispatch below, so an invalid dim returns -1 on every build target. The
