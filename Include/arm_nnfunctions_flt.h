@@ -1686,6 +1686,72 @@ arm_cmsis_nn_status arm_elementwise_mul_broadcast_f32(const float32_t *input_1_d
 arm_cmsis_nn_status arm_nn_sqrt_f32(const float32_t *input, float32_t *output, int32_t block_size);
 
 /**
+ * @brief Elementwise exponential, `exp(x)`: the LiteRT `EXP` builtin on a float32 tensor.
+ *
+ * The scalar body, `arm_nn_exp_scalar_f32` in `Internal/arm_nn_exp_flt.h`, is a Cody-Waite
+ * reduction `x = n ln2 + r` and a degree-6 minimax polynomial in `r` evaluated in `fmaf`,
+ * scaled by `2^n` through the exponent bits. Its bits do not depend on the optimisation
+ * level or on contraction: every classification is an integer compare on the input's bit
+ * pattern, every step of the reduction and the polynomial is one explicit `fmaf`, and the
+ * scaling is an integer add to the exponent field followed by one float multiply, which
+ * leaves no float operation to reassociate. Built with Apple clang 21 for arm64 at `-O2`
+ * and at `-O3 -ffast-math`, the body returns the same bits on all 2^32 inputs. On every
+ * build that runs it, test_arm_nn_exp_f32 holds the body on 2 183 inputs to the bits
+ * `generate_exp_flt_data.py` computes from the body's operations in exact arithmetic.
+ *
+ * Value path per leg: under `ARM_MATH_MVEF && !ARM_MATH_AUTOVECTORIZE` a Helium body,
+ * `arm_nn_exp_mve_f32`, runs the same operations four lanes at a time, tail-predicated,
+ * and is bit-identical to the scalar body on every input whose scalar result is not
+ * subnormal; every other build runs the scalar body. test_arm_nn_exp_f32 compares the two
+ * bit for bit on 3 373 772 bit patterns: every 4 099th of the 2^32, and every one of
+ * `[-104, -87]` and `[88, 88.75]`.
+ *
+ * Accuracy: `|y - exp(x)| <= 2^-149 + 2.5e-7 * exp(x)` against a float64 exponential, the
+ * bound test_arm_nn_exp_f32 holds. Measured for the scalar body on the host over all
+ * 4 278 190 082 non-NaN float32 inputs, against libm's `exp` of the input widened to
+ * double, with the worst inputs confirmed in the 60-digit decimal arithmetic of
+ * `generate_exp_flt_data.py`:
+ * - a normal result is at most 1.088026 ulp from `exp(x)`, at `x = 0x40A66AB3` (5.20052481);
+ * - a subnormal result is at most 0.928864 of a step of `2^-149` from `exp(x)`, at
+ *   `x = 0xC2AF5C3C` (-87.6801453);
+ * - every finite result, `+0` included, is within the bound, using at most 0.501035 of it
+ *   (at `x = 0xC2CFF0A5`, -103.970009, the first input that returns `+0`);
+ * - every `+Inf` is at an input whose `exp(x)` is at or above `2^128 - 2^103`, so `+Inf` is
+ *   the float32 rounding of it.
+ * The figures hold for both builds above, whose results are identical, and on the Helium leg
+ * wherever its result equals the scalar body's.
+ *
+ * Results by input:
+ * - NaN: the same NaN with the quiet bit set, sign and payload kept.
+ * - `x < -103.97f`, `-Inf` included: `+0`.
+ * - `x > 88.7228317f`, `+Inf` included: `+Inf`. `0x42B17217` is the largest input with a
+ *   finite result.
+ * - `+0` and `-0`: exactly `1.0f`. A subnormal input gives `1.0f` too, on every leg.
+ * - `-103.97f <= x < -87.3366f` (bits `0xC2CFF0A4` down to `0xC2AEAC50`, 2 180 181
+ *   inputs): on the scalar leg a subnormal result, below `2^-126`, rounded once, which
+ *   follows FPSCR.FZ: with FZ set (as the Apollo510 Lite and Apollo330M Plus images
+ *   start) it is `+0`. On the Helium leg it is `+0` whatever FZ holds, because Helium
+ *   flushes subnormal results.
+ *
+ * FPSCR: the rounding mode is neither set nor read, and the results above are at
+ * round-to-nearest; on the scalar leg FZ flushes subnormal results as stated, and a
+ * subnormal input reads as zero, whose result is the same `1.0f`; the Helium leg
+ * flushes regardless of FZ; DN changes nothing on either leg, because NaN results are
+ * built from the input's bits. The cumulative exception flags are not part of the
+ * contract: an exponential raises inexact, overflow and underflow by nature.
+ *
+ * No scratch, no state: the call reads @p input and writes @p output only.
+ *
+ * @param[in]  input       Pointer to the input vector.
+ * @param[out] output      Pointer to the output vector; may alias @p input.
+ * @param[in]  block_size  Number of elements to process.
+ *
+ * @return `ARM_CMSIS_NN_SUCCESS` on success, or `ARM_CMSIS_NN_ARG_ERROR` without writing
+ *         @p output when @p input or @p output is NULL or @p block_size is below 1.
+ */
+arm_cmsis_nn_status arm_nn_exp_f32(const float32_t *input, float32_t *output, int32_t block_size);
+
+/**
  * @brief Elementwise reciprocal square root, `1 / sqrt(x)`.
  *
  * Same value path as arm_nn_sqrt_f32, including its FPSCR.FZ behaviour on subnormal
@@ -2608,6 +2674,64 @@ arm_cmsis_nn_status arm_reduce_sum_f32(const float32_t *input_data,
 
 /**
  * @ingroup Reduction
+ * @brief Radial basis function kernel values of a reference matrix against one row, in one stage.
+ *
+ * For each row s ascending, output[s] = exp(neg_gamma * sum_k (references[s][k] - input[k])^2). The sum runs in
+ * increasing feature order from +0, with each difference rounded once and each term accumulated by one fused
+ * multiply-add, fma(d, d, acc), rounded once (vfma on the Helium leg, fmaf on the scalar leg), so neither leg's sum
+ * depends on the compiler's contraction. The sum is multiplied once by neg_gamma and passed to arm_nn_exp_f32's body
+ * for the leg, unchanged; the stage has no clamp, so an infinite or overflowing sum reaches the multiply, and a
+ * neg_gamma of zero times an infinite sum is a NaN.
+ *
+ * Subnormal values (nonzero, magnitude below 2^-126): Helium arithmetic reads a subnormal operand as zero and returns a
+ * subnormal result as zero whatever FPSCR.FZ holds; the scalar arithmetic does so only under FPSCR.FZ. On the Helium
+ * leg a subnormal input or reference element, difference, partial sum or neg_gamma is therefore zero before it is
+ * used, where the scalar leg with FZ clear keeps it. That changes the result where the value would have counted. A sum
+ * below 2^-126 is +0 on the Helium leg, so for a finite neg_gamma the argument is a zero and the result 1, while the
+ * scalar leg scales the subnormal sum: with one feature, input 0, reference 0x1p-65f and neg_gamma -0x1p127f the sum is
+ * 2^-130, and the scalar leg returns exp(-0.125), 0x3f61eb51, the Helium leg 1, 0x3f800000. A subnormal partial sum
+ * that later terms do not absorb changes a normal sum: with references 0x1p-65f and 0x1p-63f the partial sum after the
+ * first feature is 2^-130, the sum 2^-126 + 2^-130 on the scalar leg and 2^-126 on the Helium leg, and the results
+ * exp(-2.125), 0x3df49946, and exp(-2), 0x3e0a9555. A subnormal neg_gamma is zero on the Helium leg, so a finite sum's
+ * argument is a zero and its result 1, where the scalar leg scales the sum: a sum of 2^120 with neg_gamma -2^-130 gives
+ * exp(-2^-10), 0x3f7fc008, on the scalar leg. An infinite sum, as from a square that overflows, times a subnormal
+ * neg_gamma is zero times infinity on the Helium leg, a NaN, where the scalar leg with FZ clear gives -inf and so +0:
+ * with one feature, input 0, reference 0x1p100f and neg_gamma -0x1p-130f the Helium leg returns 0x7fc00000 and the
+ * scalar leg 0x00000000.
+ *
+ * Results follow the exponential: a NaN anywhere in a row, in the input or in neg_gamma gives a NaN (its payload is
+ * unspecified; on the Helium leg the default NaN of the arithmetic, quieted); an argument below -103.97f gives +0; a
+ * result below 2^-126 is subnormal on the scalar leg (+0 under FPSCR.FZ) and +0 on the Helium leg. The two legs
+ * return the same bits for a row whose result is neither a NaN nor below 2^-126 when no subnormal value occurs among
+ * the input, the row, neg_gamma, the differences and the partial sums as the scalar leg computes them with
+ * FZ clear: each step then has the same operands on both legs and a result that is not subnormal, so neither leg
+ * flushes, and a subnormal argument gives 1 on both (the exponential's own rule). Rows are computed a block of four at
+ * a time, the last block holding the remainder,
+ * with no buffer of one value per row and no write past output[rows - 1]. No scratch or state. The body is the static
+ * inline arm_nn_rbf_kernel_body_f32 of Internal/arm_nn_rbf_kernel_flt.h.
+ *
+ * Input has features elements; references is contiguous [rows, features]; output has rows elements. Buffers have
+ * natural float alignment. Output must not overlap either input (the two read-only inputs may overlap each other).
+ * Null pointers, nonpositive sizes, sizes above INT32_MAX bytes or overlapping output are rejected before any write.
+ * The caller supplies allocated buffers of the declared lengths. No allocation, recursion or I/O is performed.
+ *
+ * @param[in] input One feature vector.
+ * @param[in] references Row-major reference matrix.
+ * @param[in] rows Number of reference rows.
+ * @param[in] features Number of features per row.
+ * @param[in] neg_gamma The scale of the squared distance, the negated gamma of the kernel.
+ * @param[out] output Kernel values, one per reference row.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR.
+ */
+arm_cmsis_nn_status arm_nn_rbf_kernel_f32(const float32_t *input,
+                                          const float32_t *references,
+                                          int32_t rows,
+                                          int32_t features,
+                                          float32_t neg_gamma,
+                                          float32_t *output);
+
+/**
+ * @ingroup Reduction
  * @brief Returns the first minimum's axis-relative INT32 index for a f32 tensor.
  *
  * The input is contiguous NHWC with four extents; axis is a canonical index 0..3.
@@ -2673,6 +2797,225 @@ arm_argmin_f32(const float32_t *input_data, const cmsis_nn_dims *input_dims, int
  */
 arm_cmsis_nn_status
 arm_argmax_f32(const float32_t *input_data, const cmsis_nn_dims *input_dims, int32_t axis, int32_t *output_data);
+
+/**
+ * @ingroup Reduction
+ * @brief Selects the k largest elements of each innermost line of a f32 tensor (LiteRT TOPK_V2).
+ *
+ * The LiteRT TOPK_V2 builtin over the innermost axis. The input is contiguous NHWC; each of
+ * the n * h * w lines of c elements yields its first k elements in the order below, and line
+ * r writes elements [r * k, (r + 1) * k) of both outputs. Logical ranks and output metadata
+ * are the caller's responsibility.
+ *
+ * Order: descending by value; equal values by ascending index, so +0 and -0 are equal and
+ * keep their index order; every NaN, whatever its sign, payload or signalling bit, after
+ * every number, -inf included; NaNs among themselves by ascending index. With k = 1 the index
+ * is arm_argmax_f32's over axis 3 on every input, an all-NaN line included (index 0).
+ *
+ * This order is the one ai_edge_litert 2.2.0's TOPK_V2 was observed to keep on eight-wide
+ * float32 rows at k = 1, 3 and 8 (all equal, ties at and across the k-th place, both zeros,
+ * NaNs first, in the middle and in the majority, -inf rows), indices and value bits alike;
+ * that observation is the compatibility this entry keeps.
+ *
+ * Each value written is the input's bits at the selected index, copied, never computed:
+ * -0 stays -0 and a NaN keeps its sign and payload, signalling ones unquieted. Selection uses
+ * integer keys on the raw bits (the arg reductions' arm_nn_arg_key); no floating-point
+ * instruction touches the data, so the result is independent of FPSCR (rounding, FZ, FZ16,
+ * DN), raises no cumulative exception flag, and does not depend on the optimiser.
+ *
+ * Arguments: NULL input_dims, any negative extent, k < 0, k > c, or an input, value or index
+ * byte count above INT32_MAX return ARM_CMSIS_NN_ARG_ERROR. When n * h * w * k is 0 (k = 0
+ * or a zero extent) the call returns ARM_CMSIS_NN_SUCCESS, writes nothing and accepts NULL
+ * data pointers; otherwise a NULL input_data, output_values or output_indices is
+ * ARM_CMSIS_NN_ARG_ERROR. Every detected error precedes the first write. The outputs must
+ * not overlap the input, each other or the metadata; if they do, the result is unspecified.
+ *
+ * No scratch and no state: each line is an insertion into the caller's outputs in index
+ * order, which hold the line's best so far, O(c * k) work per line. After the first k
+ * elements of a line, the scan ranks up to four candidates at once, in Helium integer lanes
+ * where ARM_MATH_MVEF is defined without ARM_MATH_AUTOVECTORIZE and as four scalar ranks
+ * otherwise, and skips a block when none of its candidates ranks above the worst kept, so
+ * none can enter the result; any other block goes through the insertion element by element,
+ * and the outputs are those of the one-element scan on every backend.
+ *
+ * @param[in] input_data Input tensor, NHWC.
+ * @param[in] input_dims Four NHWC extents; the innermost, c, is reduced.
+ * @param[in] k Number of elements selected per line, in [0,c].
+ * @param[out] output_values The selected elements' bits, k per line.
+ * @param[out] output_indices The selected elements' indices in [0,c), k per line.
+ * @return ARM_CMSIS_NN_SUCCESS or ARM_CMSIS_NN_ARG_ERROR.
+ */
+arm_cmsis_nn_status arm_topk_v2_f32(const float32_t *input_data,
+                                    const cmsis_nn_dims *input_dims,
+                                    int32_t k,
+                                    float32_t *output_values,
+                                    int32_t *output_indices);
+
+/**
+ * @ingroup Reduction
+ * @brief Walks a packed table of trees for one float32 row and writes the leaf each tree reaches.
+ *
+ * For each tree t, in order, the walk starts at split roots[t]. At a split it reads
+ * v = input[feature & 0x7FFF]. A NaN goes left when bit 15 of feature is set and right when it is
+ * clear; any other v goes left iff v <= threshold, one rule, a float32 compare. A negative child ends
+ * the walk with leaf_ids[t] = -child - 1; a child >= 0 is the next split.
+ *
+ * The NaN test is on the float's bits, (bits & 0x7FFFFFFF) > 0x7F800000, so a NaN's route is independent
+ * of FPSCR and of -ffinite-math-only, and every NaN, quiet or signalling, of either sign, routes alike.
+ * Infinities are not special: they are compared as floats, so +inf goes right of every finite threshold
+ * and -inf goes left of it. The two zeros compare equal. The compare is a scalar float compare, so a
+ * subnormal v or threshold follows FPSCR.FZ: with FZ set it compares as a zero (v = 2^-130 against a
+ * threshold of +0 goes right with FZ clear and left with FZ set). Thresholds are expected finite; a
+ * writer's validator holds that, and the walk does not check it.
+ *
+ * Limits, and why each: node_count 1..32767 (a child field is int16_t); leaf_count 1..32768 (the leaf
+ * code -(leaf + 1) of an int16_t reaches -32768); tree_count 1..65535 (UINT16_MAX, so a table's tree count
+ * fits a uint16_t); feature_count 1..32767 (bit 15 of the feature field is the NaN route).
+ * Trees need not be disjoint: two roots may name one split.
+ *
+ * Step budget: a tree of node_count splits cannot need more than node_count steps, so a walk that
+ * takes node_count + 1 has met a split twice. It returns ARM_CMSIS_NN_FAILURE rather than loop.
+ *
+ * ARM_CMSIS_NN_ARG_ERROR, before the first write: a NULL input, table, table->nodes, table->roots or
+ * leaf_ids; a count outside its range; a root >= node_count. ARM_CMSIS_NN_ARG_ERROR during a walk, on
+ * the path that row takes: a feature >= feature_count, a split child >= node_count or a leaf >=
+ * leaf_count. The walk checks the path it takes and no other, so a table's other defects are a
+ * validator's to find. An error or a FAILURE in tree t leaves the leaves of trees 0..t-1 written and
+ * leaf_ids[t] onward untouched; in the first tree, nothing is written. leaf_ids must not overlap input
+ * or the table; if it does, the behaviour is undefined.
+ *
+ * No scratch, no state, no Helium path: the walk is compares and dependent loads, one scalar loop on
+ * every backend.
+ *
+ * One compare rule, the <= above, with no strict form: a table for splits that compare strictly carries
+ * thresholds its writer has chosen so that <= takes the same routes. The step budget has a status of its own,
+ * ARM_CMSIS_NN_FAILURE, so a cyclic table is told apart from an argument error.
+ *
+ * cmsis_nn_tree_node_f32 is an ABI from this version on: a table writer packs into this
+ * record, 12 bytes with threshold at 0, feature at 4, left at 6, right at 8 and two bytes of padding, which a writer
+ * stores as zero and the walk never reads.
+ *
+ * @param[in] input The row, table->feature_count values.
+ * @param[in] table The packed table.
+ * @param[out] leaf_ids The leaf of each tree in tree order, table->tree_count values.
+ * @return ARM_CMSIS_NN_SUCCESS, ARM_CMSIS_NN_ARG_ERROR or ARM_CMSIS_NN_FAILURE.
+ */
+arm_cmsis_nn_status
+arm_nn_tree_walk_f32(const float32_t *input, const cmsis_nn_tree_table_f32 *table, int32_t *leaf_ids);
+
+/**
+ * @ingroup Reduction
+ * @brief Walks a packed table of trees for one float32 row, takes the mean of the leaf rows the trees reach and
+ * writes the first maximum's class.
+ *
+ * Each tree is walked by arm_nn_tree_walk_f32's rules, with its limits and its step budget. leaf_rows holds
+ * table->leaf_count rows of class_count values, row-major: row l is leaf l's class scores.
+ *
+ * Order: for each tree t ascending, walk tree t to its leaf l; for t = 0, scores[c] = leaf_rows[l * class_count + c],
+ * and for t > 0, scores[c] = scores[c] + leaf_rows[l * class_count + c], one float32 add each. Each class's sum is
+ * therefore the leaf rows' values added in tree order. Then scores[c] = scores[c] * (1.0f / (float32_t)tree_count),
+ * one float32 multiply each by one float32 reciprocal: a multiply, not a divide. For a tree_count that is a power of
+ * two this is the divide; otherwise the mean carries two roundings (the reciprocal and the product), for a normal
+ * result a relative error of at most 2^-23 + 2^-48 from the sum's exact quotient where the divide has 2^-24. The form
+ * holds under -ffast-math (the library's -Ofast), whose reciprocal-math may turn a divide into this multiply but has
+ * no reason to turn this multiply into anything else. Both forms are monotone in the sum, so
+ * neither reorders two distinct sums; either can round two distinct sums to one mean, and the tie rule then decides.
+ *
+ * Class: *class_index is the first maximum of scores as written, the rule of arm_argmax_f32 over the class axis:
+ * equal values keep the first index, +0.0f and -0.0f are one value, a NaN never wins whatever its sign or payload,
+ * infinities and subnormals are ordered as numbers, and scores that are all NaN answer 0. The rule is on the
+ * float's bits, independent of FPSCR and of -ffinite-math-only.
+ *
+ * NaN: a NaN leaf value makes its class's score a NaN, which never wins; the sign and payload of a NaN score are
+ * unspecified. A walk routes a NaN feature by bit 15 of the split's feature field, as arm_nn_tree_walk_f32 does.
+ *
+ * Status, in precedence:
+ * - ARM_CMSIS_NN_ARG_ERROR, before any read of the table's arrays, of leaf_rows and of input, and before any write:
+ *   a NULL input, table, table->nodes, table->roots, leaf_rows, scores or class_index; a count of the table outside
+ *   arm_nn_tree_walk_f32's range; class_count < 1 or class_count > INT32_MAX / (4 * table->leaf_count) (the leaf rows
+ *   at most INT32_MAX bytes).
+ * - Otherwise the trees in ascending order, each checked as it is walked and none read after the first that fails:
+ *   ARM_CMSIS_NN_ARG_ERROR for a root >= node_count or, on the path the row takes, a feature >= feature_count, a split
+ *   child >= node_count or a leaf >= leaf_count; ARM_CMSIS_NN_FAILURE for a walk past the step budget (a cycle).
+ *   A defect off the row's path, and any defect in a tree after the first that fails, is not seen.
+ * On any status but ARM_CMSIS_NN_SUCCESS the contents of scores are unspecified (untouched, or the sums of the trees
+ * before the one that failed) and *class_index is untouched. No refusal reads or writes outside the arrays the
+ * arguments describe.
+ *
+ * Builds: the order above is fixed on every build, since each class's sum is formed tree by tree and a compiler that
+ * vectorises the class loops puts different classes in different lanes. The scores are bit for bit those of scalar
+ * IEEE float32 arithmetic in that order, any NaN for any NaN, wherever the arithmetic is IEEE: with Arm GNU 14.2.1
+ * every -O2 build, whose class loops stay scalar, and +nomve or +nomve.fp at -Ofast; on the host, Apple clang at -O2
+ * and at -O3 -ffast-math. Where -Ofast vectorises the class loops on the MVE ISA (four classes at a time, the last
+ * class_count mod 4 scalar), Helium float arithmetic flushes subnormal operands and results to zero and answers the
+ * default NaN (observed on QEMU mps3-an547): a finite score is within tree_count x 2^-123 of the scalar one, a NaN
+ * score's payload may differ, and the class may differ only where two scalar scores are within twice that bound.
+ * Measured on QEMU over the suite's 275,184 sweep cases: 8,485 cases with a score within the bound and not equal,
+ * 12,152 with the class at such a tie, 13,288 with a NaN payload changed, all in leaf rows holding subnormals, the
+ * smallest normals or NaNs; none in leaf rows of zeros, normals and infinities.
+ *
+ * Overlap: scores and class_index must not overlap each other, input, the table or leaf_rows; if they do, the
+ * behaviour is undefined. Scratch: none; scores, class_count values the caller owns, holds the sums while the trees
+ * are walked and the means on success. No state, no allocation, no Helium path written by hand.
+ *
+ * @param[in] input The row, table->feature_count values.
+ * @param[in] table The packed table.
+ * @param[in] leaf_rows The class scores of each leaf, table->leaf_count x class_count values, row-major.
+ * @param[in] class_count Classes per leaf row, at least 1.
+ * @param[out] scores The mean over the trees of each class's score, class_count values.
+ * @param[out] class_index The first maximum's class, one value, written only on success.
+ * @return ARM_CMSIS_NN_SUCCESS, ARM_CMSIS_NN_ARG_ERROR or ARM_CMSIS_NN_FAILURE.
+ */
+arm_cmsis_nn_status arm_nn_tree_walk_mean_argmax_f32(const float32_t *input,
+                                                     const cmsis_nn_tree_table_f32 *table,
+                                                     const float32_t *leaf_rows,
+                                                     int32_t class_count,
+                                                     float32_t *scores,
+                                                     int32_t *class_index);
+
+/**
+ * @ingroup Reduction
+ * @brief Walks a packed table of trees for one float32 row and writes the value of the leaf each tree reaches.
+ *
+ * Each tree is walked by arm_nn_tree_walk_f32's rules, with its limits and its step budget. For each tree t
+ * ascending, walk tree t to its leaf l, then values[t] = leaf_values[l], copied as a 32-bit word. No float operation
+ * touches a leaf value, so every bit pattern passes through unchanged on every build and under any FPSCR: a NaN keeps
+ * its sign, payload and quiet bit (a signalling NaN stays signalling), and both zeros, the infinities and the
+ * subnormals are copied as they are. This is the walk followed by a gather of leaf_values at the leaves, in one call
+ * and without the leaf buffer; it does no arithmetic, so a sum over the values is the caller's.
+ *
+ * Status, in precedence:
+ * - ARM_CMSIS_NN_ARG_ERROR, before any read of the table's arrays, of leaf_values and of input, and before any write:
+ *   a NULL input, table, table->nodes, table->roots, leaf_values or values; a count of the table outside
+ *   arm_nn_tree_walk_f32's range; leaf_value_count < table->leaf_count. A leaf_value_count above leaf_count is
+ *   accepted, and values past leaf_values[leaf_count - 1] are never read.
+ * - Otherwise the trees in ascending order, each checked as it is walked and none read after the first that fails:
+ *   ARM_CMSIS_NN_ARG_ERROR for a root >= node_count or, on the path the row takes, a feature >= feature_count, a split
+ *   child >= node_count or a leaf >= leaf_count (so no leaf at or past leaf_value_count is read); ARM_CMSIS_NN_FAILURE
+ *   for a walk past the step budget (a cycle). A defect off the row's path, and any defect in a tree after the first
+ *   that fails, is not seen. Roots are checked as each tree is reached, not in a pass before the first walk, so a
+ *   cycle in tree 0 answers ARM_CMSIS_NN_FAILURE where arm_nn_tree_walk_f32 answers a later tree's bad root with
+ *   ARM_CMSIS_NN_ARG_ERROR.
+ * On any status but ARM_CMSIS_NN_SUCCESS, values may hold a prefix: an argument error writes nothing; a status from
+ * tree t leaves values[0 .. t) holding the values of trees 0 .. t - 1 and values[t .. tree_count) untouched. No
+ * status reads or writes outside the arrays the arguments describe, and nothing outside values[0 .. tree_count) is
+ * written.
+ *
+ * Overlap: values must not overlap input, the table or leaf_values; if it does, the behaviour is undefined. Scratch:
+ * none. No state, no allocation, no Helium path: the work is compares, dependent loads and one word copy per tree.
+ *
+ * @param[in] input The row, table->feature_count values.
+ * @param[in] table The packed table.
+ * @param[in] leaf_values The value of each leaf, leaf_value_count values; leaf l's is leaf_values[l].
+ * @param[in] leaf_value_count The values in leaf_values, at least table->leaf_count.
+ * @param[out] values The value of the leaf each tree reaches, in tree order, table->tree_count values.
+ * @return ARM_CMSIS_NN_SUCCESS, ARM_CMSIS_NN_ARG_ERROR or ARM_CMSIS_NN_FAILURE.
+ */
+arm_cmsis_nn_status arm_nn_tree_walk_values_f32(const float32_t *input,
+                                                const cmsis_nn_tree_table_f32 *table,
+                                                const float32_t *leaf_values,
+                                                int32_t leaf_value_count,
+                                                float32_t *values);
 
 /**
  * @ingroup Reduction
