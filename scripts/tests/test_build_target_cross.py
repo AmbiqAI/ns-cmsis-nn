@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-Ambiq-Apollo-SDK
 """The build-target check against a real cross compiler (arm-none-eabi-gcc): what Include/arm_nn_build_target.h
 derives per CPU and flag set, the library stamp each build defines, the #error of arm_nn_build_target_check.h for
-every mismatch, the link failure against a library of another build, and the probe -> render_guard round trip.
+every mismatch, the link failure against a library of another build, and render_requirements' kernel checks.
 
 Set ARM_NONE_EABI_GCC to pick the compiler; with NS_CMSIS_NN_REQUIRE_CROSS=1 (CI) a missing compiler fails the run
 instead of skipping it.
@@ -23,7 +23,7 @@ try:
 except ImportError:
     sys.path.insert(0, str(ROOT / "python"))
 from ns_cmsis_nn_contracts import (BuildTargetError, Target, load_implementations, load_signatures, probe_compiler,
-                                   render_guard)
+                                   render_requirements, unmet)
 
 GCC = os.environ.get("ARM_NONE_EABI_GCC") or shutil.which("arm-none-eabi-gcc")
 STAMP_SOURCE = ROOT / "Source" / "NNSupportFunctions" / "arm_nn_build_target.c"
@@ -58,6 +58,19 @@ def compile_c(gcc, flags, source: Path, output: Path, *extra):
 def errors(result) -> list[str]:
     return [line.split("#error ", 1)[1].strip().strip('"') for line in result.stderr.splitlines()
             if "error: #error " in line]
+
+
+ISA_MACROS = {"scalar": "ARM_NN_ISA_SCALAR", "dsp": "ARM_NN_ISA_DSP", "mve": "ARM_NN_ISA_MVE"}
+TOOLCHAIN_MACROS = {"gcc": "ARM_NN_TOOLCHAIN_ID_GCC", "armclang": "ARM_NN_TOOLCHAIN_ID_ARMCLANG"}
+
+
+def check_block(plan: Target, toolchain: str = "gcc") -> str:
+    """The ARM_NN_EXPECT_* defines of a plan, then the include of arm_nn_build_target_check.h."""
+    return (f"#define ARM_NN_EXPECT_ISA {ISA_MACROS[plan.isa]}\n"
+            f"#define ARM_NN_EXPECT_AUTOVECTORIZE {int(plan.autovectorize)}\n"
+            f"#define ARM_NN_EXPECT_SINGLE_ROUNDING {int(plan.single_rounding)}\n"
+            f"#define ARM_NN_EXPECT_TOOLCHAIN {TOOLCHAIN_MACROS[toolchain]}\n"
+            '#include "arm_nn_build_target_check.h"\n')
 
 
 def guard_source(tmp_path, text, body="int model_init(void) { return ARM_NN_LIBRARY_STAMP() == 1 ? 0 : -1; }\n"):
@@ -139,7 +152,7 @@ def expected_errors(plan: Target, build: Target) -> list[str]:
 @pytest.mark.parametrize("plan_name", sorted(PLANS))
 @pytest.mark.parametrize("build_name", sorted(BUILDS))
 def test_guard_matrix(gcc, tmp_path, plan_name, build_name):
-    source = guard_source(tmp_path, render_guard(PLANS[plan_name], "gcc"))
+    source = guard_source(tmp_path, check_block(PLANS[plan_name]))
     result = compile_c(gcc, BUILDS[build_name], source, tmp_path / "model.o")
     want = expected_errors(PLANS[plan_name], PLANS[build_name])
     assert (result.returncode == 0) == (not want), result.stderr
@@ -147,7 +160,7 @@ def test_guard_matrix(gcc, tmp_path, plan_name, build_name):
 
 
 def test_guard_toolchain_mismatch(gcc, tmp_path):
-    source = guard_source(tmp_path, render_guard(Target("mve"), "armclang"))
+    source = guard_source(tmp_path, check_block(Target("mve"), "armclang"))
     result = compile_c(gcc, M55, source, tmp_path / "model.o")
     assert errors(result) == ["ns-cmsis-nn build check: planned for Arm Compiler 6 (armclang), this compiler is not "
                               "armclang"]
@@ -183,7 +196,7 @@ def test_guard_refuses_bad_expectations(gcc, tmp_path, prelude, message):
 
 
 def test_guard_compiles_as_c99_and_cxx(gcc, tmp_path):
-    text = render_guard(Target("mve"), "gcc")
+    text = check_block(Target("mve"))
     source = guard_source(tmp_path, text)
     assert compile_c(gcc, M55, source, tmp_path / "c99.o", "-std=c99").returncode == 0
     cxx = tmp_path / "model.cpp"
@@ -198,7 +211,7 @@ def test_guard_compiles_as_c99_and_cxx(gcc, tmp_path):
 def link(gcc, tmp_path, archive_flags, objects=None):
     """Link a model planned for M55 against an archive whose stamp is compiled with ``archive_flags``."""
     model = tmp_path / "model.o"
-    assert compile_c(gcc, M55, guard_source(tmp_path, render_guard(Target("mve"), "gcc")), model).returncode == 0
+    assert compile_c(gcc, M55, guard_source(tmp_path, check_block(Target("mve"))), model).returncode == 0
     archive = tmp_path / "libns-cmsis-nn.a"
     archive.unlink(missing_ok=True)
     if objects is None:
@@ -231,11 +244,11 @@ def test_link_against_a_library_without_a_stamp_fails(gcc, tmp_path):
     assert "undefined reference to `arm_nn_build_mve_av0_sr0_gcc'" in result.stderr
 
 
-def test_probe_guard_round_trip(gcc, tmp_path):
+def test_probe_check_and_requirements_round_trip(gcc, tmp_path):
     impls = load_implementations(ROOT, load_signatures(ROOT))
     picked = [impls.require("depthwise_conv_s8_opt_3x3")]
     build = probe_compiler(ROOT, gcc, M55)
-    source = guard_source(tmp_path, render_guard(build.target, build.toolchain, picked))
+    source = guard_source(tmp_path, check_block(build.target, build.toolchain) + render_requirements(picked))
     assert compile_c(gcc, M55, source, tmp_path / "ok.o").returncode == 0
     assert errors(compile_c(gcc, M55_AV, source, tmp_path / "av.o")) == [
         "ns-cmsis-nn build check: planned without ARM_MATH_AUTOVECTORIZE, this build defines it",
@@ -243,5 +256,20 @@ def test_probe_guard_round_trip(gcc, tmp_path):
     assert errors(compile_c(gcc, M4, source, tmp_path / "m4.o")) == [
         "ns-cmsis-nn build check: " + ISA_ERRORS[("mve", "dsp")],
         "ns-cmsis-nn build check: depthwise_conv_s8_opt_3x3 requires mvei"]
-    with pytest.raises(BuildTargetError, match="requires mvei"):
-        render_guard(probe_compiler(ROOT, gcc, M4).target, "gcc", picked)
+
+
+@pytest.mark.parametrize("flags, want", [
+    (M55, []),
+    (M55_AV, ["!autovectorize"]),
+    (M55_SR, ["!single_rounding"]),
+    (M4, ["mvei"]),
+])
+def test_requirements_alone(gcc, tmp_path, flags, want):
+    # Without the check header: the block includes arm_nn_build_target.h itself and agrees with unmet().
+    picked = load_implementations(ROOT, load_signatures(ROOT)).require("fully_connected_per_channel_packed_s8")
+    source = guard_source(tmp_path, render_requirements([picked]), body="int model_init(void);\n")
+    result = compile_c(gcc, flags, source, tmp_path / "model.o")
+    assert (result.returncode == 0) == (not want), result.stderr
+    assert errors(result) == [f"ns-cmsis-nn build check: fully_connected_per_channel_packed_s8 requires {t}"
+                              for t in want]
+    assert list(unmet(picked, probe_compiler(ROOT, gcc, flags).features)) == want

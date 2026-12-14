@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: LicenseRef-Ambiq-Apollo-SDK
-"""probe_compiler, unmet and render_guard on the host: the probe against scripted fake compilers (every way a compiler
-can fail or print something unreadable), the requires evaluation over the real manifest, and the guard text. The real
-cross compilers are exercised by scripts/tests/test_build_target_cross.py."""
+"""probe_compiler, unmet and render_requirements on the host: the probe against scripted fake compilers (every way a
+compiler can fail or print something unreadable), the requires evaluation over the real manifest, and the requirement
+checks' text and host compile. The real cross compilers are exercised by scripts/tests/test_build_target_cross.py."""
 
 import dataclasses
 import itertools
 import json
 import os
 import shutil
+import subprocess
 import sys
 import textwrap
 
@@ -15,8 +16,8 @@ import pytest
 
 from conftest import ROOT
 from ns_cmsis_nn_contracts import (BuildTarget, BuildTargetError, ContractError, PlannerError, Planner, Target,
-                                   build_planner, load_implementations, load_signatures, probe_compiler, render_guard,
-                                   stamp_name, unmet)
+                                   build_planner, load_implementations, load_signatures, probe_compiler,
+                                   render_requirements, stamp_name, unmet)
 from ns_cmsis_nn_contracts import vocabulary as voc
 
 MVE_OUTPUT = {"isa": "2", "toolchain": "0", "stamp": "arm_nn_build_mve_av0_sr0_gcc", "has_mvei": "1", "has_dsp": "1",
@@ -224,63 +225,77 @@ def test_unmet_refuses_unknown_tokens(implementations):
         unmet(corrupt, MVE)
 
 
-GUARD_MVE_3X3 = """\
-/* ns-cmsis-nn build check (ns_cmsis_nn_contracts.render_guard) */
-#define ARM_NN_EXPECT_ISA ARM_NN_ISA_MVE
-#define ARM_NN_EXPECT_AUTOVECTORIZE 0
-#define ARM_NN_EXPECT_SINGLE_ROUNDING 0
-#define ARM_NN_EXPECT_TOOLCHAIN ARM_NN_TOOLCHAIN_ID_GCC
-#include "arm_nn_build_target_check.h"
+REQUIREMENTS_PACKED_FC = """\
+/* ns-cmsis-nn kernel requirements (ns_cmsis_nn_contracts.render_requirements) */
+#include "arm_nn_build_target.h"
 #if ARM_NN_BUILD_HAS_AUTOVECTORIZE
-    #error "ns-cmsis-nn build check: depthwise_conv_s8_opt_3x3 requires !autovectorize"
+    #error "ns-cmsis-nn build check: fully_connected_per_channel_packed_s8 requires !autovectorize"
+#endif
+#if ARM_NN_BUILD_HAS_SINGLE_ROUNDING
+    #error "ns-cmsis-nn build check: fully_connected_per_channel_packed_s8 requires !single_rounding"
 #endif
 #if !ARM_NN_BUILD_HAS_MVEI
-    #error "ns-cmsis-nn build check: depthwise_conv_s8_opt_3x3 requires mvei"
+    #error "ns-cmsis-nn build check: fully_connected_per_channel_packed_s8 requires mvei"
 #endif
 """
 
 
-def test_render_guard_text(implementations):
-    assert render_guard(Target("mve"), "gcc", [implementations.require("depthwise_conv_s8_opt_3x3")]) == GUARD_MVE_3X3
+def test_render_requirements_text(implementations):
+    assert render_requirements([implementations.require("fully_connected_per_channel_packed_s8")]) == \
+        REQUIREMENTS_PACKED_FC
 
 
-def test_render_guard_without_implementations():
-    assert render_guard(Target("dsp", single_rounding=True), "armclang").splitlines()[1:] == [
-        "#define ARM_NN_EXPECT_ISA ARM_NN_ISA_DSP", "#define ARM_NN_EXPECT_AUTOVECTORIZE 0",
-        "#define ARM_NN_EXPECT_SINGLE_ROUNDING 1", "#define ARM_NN_EXPECT_TOOLCHAIN ARM_NN_TOOLCHAIN_ID_ARMCLANG",
-        '#include "arm_nn_build_target_check.h"']
+def test_render_requirements_checks_route_requirements(implementations):
+    # depthwise_conv_3x3_s8 requires nothing itself; its wrapper route requires !mvei.
+    assert render_requirements([implementations.require("depthwise_conv_3x3_s8")]).splitlines()[2:] == [
+        "#if ARM_NN_BUILD_HAS_MVEI",
+        '    #error "ns-cmsis-nn build check: depthwise_conv_3x3_s8 requires !mvei"', "#endif"]
 
 
-def test_render_guard_is_deterministic(implementations):
+def test_render_requirements_without_implementations():
+    assert render_requirements([]).splitlines() == [
+        "/* ns-cmsis-nn kernel requirements (ns_cmsis_nn_contracts.render_requirements) */",
+        '#include "arm_nn_build_target.h"']
+
+
+def test_render_requirements_is_deterministic(implementations):
     picked = [implementations.require(i) for i in ("fully_connected_per_channel_packed_s8", "depthwise_conv_s8_opt_3x3",
                                                    "depthwise_conv_s8")]
-    first = render_guard(Target("mve"), "gcc", picked)
-    assert render_guard(Target("mve"), "gcc", list(reversed(picked)) + picked) == first
+    first = render_requirements(picked)
+    assert render_requirements(list(reversed(picked)) + picked) == first
     assert first.count("#error") == 5
+    assert first.index("depthwise_conv_s8_opt_3x3") < first.index("fully_connected_per_channel_packed_s8")
 
 
-@pytest.mark.parametrize("target, impl_id, message", [
-    (Target("dsp"), "depthwise_conv_s8_opt_3x3", r"requires mvei, which the planned build \(dsp, gcc\) lacks"),
-    (Target("mve", autovectorize=True), "depthwise_conv_s8_opt_3x3",
-     r"requires !autovectorize, which the planned build \(mve\+autovectorize, gcc\) lacks"),
-    (Target("mve"), "depthwise_conv_3x3_s8", "requires !mvei"),
-    (Target("mve", single_rounding=True), "fully_connected_per_channel_packed_s8", "requires !single_rounding"),
-])
-def test_render_guard_refuses_a_plan_its_target_cannot_run(implementations, target, impl_id, message):
-    with pytest.raises(BuildTargetError, match=message):
-        render_guard(target, "gcc", [implementations.require(impl_id)])
+def test_render_requirements_refuses_an_unknown_token(implementations):
+    impl = implementations.require("depthwise_conv_s8_opt_3x3")
+    corrupt = dataclasses.replace(impl, requires=frozenset({"mvei", "quantum"}))
+    with pytest.raises(ContractError, match=r"depthwise_conv_s8_opt_3x3: unknown feature token\(s\) \['quantum'\]"):
+        render_requirements([corrupt])
 
 
-def test_render_guard_validates_its_arguments(implementations):
+def test_render_requirements_validates_its_argument(implementations):
     impl = implementations.require("depthwise_conv_s8")
-    with pytest.raises(TypeError, match="target must be a Target"):
-        render_guard("mve", "gcc")
-    with pytest.raises(ValueError, match="toolchain 'iar'"):
-        render_guard(Target("mve"), "iar")
     with pytest.raises(TypeError, match="sequence of Implementation"):
-        render_guard(Target("mve"), "gcc", impl)
+        render_requirements(impl)
     with pytest.raises(TypeError, match="sequence of Implementation"):
-        render_guard(Target("mve"), "gcc", ["depthwise_conv_s8"])
+        render_requirements(["depthwise_conv_s8"])
+
+
+@pytest.mark.skipif(HOST_CC is None, reason="host C compiler required")
+def test_render_requirements_compiles_on_the_host(tmp_path, implementations):
+    # The host builds scalar: the !mvei route of depthwise_conv_3x3_s8 holds, the packed kernel's mvei does not.
+    def compile_with(impl_id):
+        source = tmp_path / f"{impl_id}.c"
+        source.write_text(render_requirements([implementations.require(impl_id)]) + "int model_init(void);\n")
+        return subprocess.run([HOST_CC, f"-I{ROOT / 'Include'}", "-fsyntax-only", str(source)], capture_output=True,
+                              text=True, check=False)
+
+    met = compile_with("depthwise_conv_3x3_s8")
+    assert met.returncode == 0, met.stderr
+    lacking = compile_with("fully_connected_per_channel_packed_s8")
+    assert lacking.returncode != 0
+    assert "ns-cmsis-nn build check: fully_connected_per_channel_packed_s8 requires mvei" in lacking.stderr
 
 
 def test_unknown_implementation_id_is_refused(implementations):

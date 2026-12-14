@@ -21,10 +21,12 @@ neither keeps its own port of the library's dispatch, sizing or weight preparati
   stamp) that a cross compiler with the firmware's exact flags builds, read by preprocessing
   `Include/arm_nn_build_target.h` instead of from a CPU table. `unmet(implementation, build.features)` lists the
   `requires` tokens that build lacks; `Planner.check_build(build)` refuses a build for another toolchain.
-- `render_guard(target, toolchain, implementations)`: the C block for generated code. It defines the plan's
-  `ARM_NN_EXPECT_*` and includes `arm_nn_build_target_check.h`, so a compiler that builds anything else stops with an
-  `#error` per difference, and `ARM_NN_LIBRARY_STAMP()` (call it from the model's init) fails to link against a
-  library archive of another build.
+- `render_requirements(implementations)`: the C block for generated code that calls those implementations. It
+  includes `arm_nn_build_target.h` and, for each `requires` token of each implementation and of its route, tests the
+  token's `ARM_NN_BUILD_HAS_*` macro, so a build that lacks one stops with an `#error` naming the implementation and
+  the token. It pins no ISA or toolchain, so portable source can carry it to every build that meets the tokens.
+  A generator that does plan for one exact build can also define `ARM_NN_EXPECT_*` and include
+  `arm_nn_build_target_check.h`, which stops a compile or link for any other build (see that header).
 
 Every inconsistency raises (`ContractError`, `PlannerError`, `PlanRefused`, `BuildTargetError`); nothing falls back
 to a default.
@@ -52,7 +54,7 @@ pip install "ns-cmsis-nn-contracts @ git+https://github.com/AmbiqAI/ns-cmsis-nn@
 wheels with cibuildwheel).
 
 ```python
-from ns_cmsis_nn_contracts import Target, bundled_root, open_planner, probe_compiler, render_guard, unmet
+from ns_cmsis_nn_contracts import Target, bundled_root, open_planner, probe_compiler, render_requirements, unmet
 
 planner = open_planner()  # the wheel's release; open_planner(cmsis_nn_root, "gcc") plans from a checkout
 cmsis_nn_root = bundled_root()  # the release headers the probe reads
@@ -64,7 +66,7 @@ build = probe_compiler(cmsis_nn_root, "arm-none-eabi-gcc", ["-mcpu=cortex-m55", 
 target = planner.check_build(build)  # Target("mve"): plan with it, never with a stated one
 picked = planner.implementations.require("depthwise_conv_s8_opt_3x3")
 assert not unmet(picked, build.features)
-model_c_prelude = render_guard(target, build.toolchain, [picked])
+model_c_prelude = render_requirements([picked])
 ```
 
 Tests: `python -m pytest python/tests` (needs a host C compiler; `tests/test_installed_wheel.py` runs against an

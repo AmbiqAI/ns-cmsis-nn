@@ -4,7 +4,7 @@
 ``probe_compiler`` preprocesses the checkout's ``Include/arm_nn_build_target.h`` with the consumer's compiler and flags,
 so the Target, the toolchain and the manifest feature tokens come from the same macros the kernels are compiled
 against, not from a table of CPUs. ``unmet`` says which ``requires`` tokens of an implementation a build lacks, and
-``render_guard`` writes the C block that makes the firmware build fail when it differs from the plan.
+``render_requirements`` writes the C block that stops a firmware build lacking one.
 """
 
 from __future__ import annotations
@@ -24,8 +24,6 @@ from .planner import ISAS, TOOLCHAINS, Target
 HEADER = Path("Include") / "arm_nn_build_target.h"
 _ISA_NAMES = {value: name for name, value in ISAS.items()}
 _TOOLCHAIN_NAMES = {value: name for name, value in TOOLCHAINS.items()}
-_ISA_MACROS = {"scalar": "ARM_NN_ISA_SCALAR", "dsp": "ARM_NN_ISA_DSP", "mve": "ARM_NN_ISA_MVE"}
-_TOOLCHAIN_MACROS = {"gcc": "ARM_NN_TOOLCHAIN_ID_GCC", "armclang": "ARM_NN_TOOLCHAIN_ID_ARMCLANG"}
 _FIELDS = {"isa": "ARM_NN_BUILD_ISA", "toolchain": "ARM_NN_BUILD_TOOLCHAIN", "stamp": "ARM_NN_BUILD_STAMP",
            **{f"has_{token}": f"ARM_NN_BUILD_HAS_{token.upper()}" for token in voc.BASE_FEATURES}}
 _PROBE_LINE = re.compile(r"^arm_nn_probe (\w+) (.*)$")
@@ -157,48 +155,22 @@ def unmet(implementation: Implementation, features: Iterable[str]) -> tuple[str,
     return tuple(sorted(t for t in _tokens(implementation) if (t.lstrip("!") in features) == t.startswith("!")))
 
 
-def _target_features(target: Target) -> dict[str, bool]:
-    """The tokens a Target alone decides; the float tokens are left to the compiler."""
-    return {"mvei": target.isa == "mve", "dsp": target.isa in ("dsp", "mve"),
-            "autovectorize": target.autovectorize, "single_rounding": target.single_rounding}
+def render_requirements(implementations: Sequence[Implementation]) -> str:
+    """C for generated code that stops a build lacking a ``requires`` token of ``implementations``: the include of
+    arm_nn_build_target.h, then per implementation (sorted by id) and token, its own and its route's, an #if on the
+    token's ARM_NN_BUILD_HAS_* macro with a named #error. A ``!`` token needs the feature off.
 
-
-def _describe(target: Target) -> str:
-    return "+".join([target.isa] + [name for name in ("autovectorize", "single_rounding") if getattr(target, name)])
-
-
-def render_guard(target: Target, toolchain: str, implementations: Sequence[Implementation] = ()) -> str:
-    """C for generated code that stops a build differing from the plan: the ARM_NN_EXPECT_* defines, the include of
-    arm_nn_build_target_check.h, and an #error for each ``requires`` token of ``implementations`` the build lacks.
-
-    Raises BuildTargetError when ``target`` itself cannot run one of the implementations, since that guard could never
-    compile.
+    Raises ContractError when an implementation names a token the manifest vocabulary does not define.
     """
-    if not isinstance(target, Target):
-        raise TypeError("target must be a Target")
-    if toolchain not in TOOLCHAINS:
-        raise ValueError(f"toolchain {toolchain!r} is not one of {sorted(TOOLCHAINS)}")
     if isinstance(implementations, Implementation) or not all(isinstance(i, Implementation) for i in implementations):
         raise TypeError("implementations must be a sequence of Implementation")
-    decided = _target_features(target)
-    checks: dict[tuple[str, str], None] = {}
+    lines = [
+        "/* ns-cmsis-nn kernel requirements (ns_cmsis_nn_contracts.render_requirements) */",
+        '#include "arm_nn_build_target.h"',
+    ]
     for impl in sorted({i.id: i for i in implementations}.values(), key=lambda i: i.id):
         for token in sorted(_tokens(impl)):
-            base = token.lstrip("!")
-            if base in decided and decided[base] == token.startswith("!"):
-                raise BuildTargetError(f"{impl.id} requires {token}, which the planned build ({_describe(target)}, "
-                                       f"{toolchain}) lacks")
-            checks[(impl.id, token)] = None
-    lines = [
-        "/* ns-cmsis-nn build check (ns_cmsis_nn_contracts.render_guard) */",
-        f"#define ARM_NN_EXPECT_ISA {_ISA_MACROS[target.isa]}",
-        f"#define ARM_NN_EXPECT_AUTOVECTORIZE {int(target.autovectorize)}",
-        f"#define ARM_NN_EXPECT_SINGLE_ROUNDING {int(target.single_rounding)}",
-        f"#define ARM_NN_EXPECT_TOOLCHAIN {_TOOLCHAIN_MACROS[toolchain]}",
-        '#include "arm_nn_build_target_check.h"',
-    ]
-    for impl_id, token in checks:
-        macro = f"ARM_NN_BUILD_HAS_{token.lstrip('!').upper()}"
-        lines += [f"#if {macro}" if token.startswith("!") else f"#if !{macro}",
-                  f'    #error "ns-cmsis-nn build check: {impl_id} requires {token}"', "#endif"]
+            macro = f"ARM_NN_BUILD_HAS_{token.lstrip('!').upper()}"
+            lines += [f"#if {macro}" if token.startswith("!") else f"#if !{macro}",
+                      f'    #error "ns-cmsis-nn build check: {impl.id} requires {token}"', "#endif"]
     return "\n".join(lines) + "\n"

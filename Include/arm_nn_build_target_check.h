@@ -22,7 +22,7 @@
  * A compiler that builds anything else stops with an \#error naming the difference. ARM_NN_LIBRARY_STAMP() reads the
  * stamp a library of the planned build defines, so linking a library built for another target fails with an undefined
  * reference to the planned stamp (such as arm_nn_build_mve_av0_sr0_gcc); call it once from code that is
- * linked, such as the model's init. ns_cmsis_nn_contracts.render_guard() writes this block for a plan.
+ * linked, such as the model's init.
  */
 
 #ifndef ARM_NN_BUILD_TARGET_CHECK_H
