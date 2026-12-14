@@ -29,7 +29,8 @@ Two checks, honest-degradation contract:
 A reviewed baseline_reset in the floor config can re-anchor a legacy artifact
 comparison. Stamp its epoch into the current summary before uploading it. Once a
 successful main artifact carries that epoch, ordinary main comparisons resume.
-Unknown epochs fail rather than allowing a stale branch to reset a newer baseline.
+A later reset names the epoch it replaces in supersedes. Unknown epochs fail
+rather than allowing a stale branch to reset a newer baseline.
 
 Stdlib only. Exit 0 = pass, exit 1 = gate failure (except --stamp-epoch).
 """
@@ -164,14 +165,21 @@ def baseline_reset(config: dict) -> dict | None:
     rate = float(reset["line_rate"])
     if not math.isfinite(rate) or not float(config["line_floor_pct"]) <= rate <= 100:
         raise ValueError("baseline_reset rate must be finite and between the floor and 100")
+    supersedes = reset.get("supersedes")
+    if supersedes is not None and (not isinstance(supersedes, str) or supersedes in ("", reset["epoch"])):
+        raise ValueError("baseline_reset supersedes must name the previous epoch")
     return reset
 
 
 def select_baseline(baseline: dict, reset: dict | None) -> tuple[dict, str]:
-    """Retire the reset when a successful main artifact carries its epoch."""
+    """Retire the reset when a successful main artifact carries its epoch.
+
+    A later reset names the epoch it replaces in supersedes, so main artifacts
+    stamped with that epoch re-anchor; any other epoch still fails.
+    """
     if reset is None or baseline.get("baseline_epoch") == reset["epoch"]:
         return baseline, ""
-    if baseline.get("baseline_epoch") is not None:
+    if baseline.get("baseline_epoch") not in (None, reset.get("supersedes")):
         raise ValueError("baseline epoch differs from the reviewed reset; refresh this branch")
     return {"overall_line_rate": reset["line_rate"]}, (
         f"reviewed baseline reset {reset['epoch']}: {float(reset['line_rate']):.2f}% "
