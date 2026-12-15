@@ -1,0 +1,4 @@
+{
+  "description": "Refusals scripts/check_planner_compat.py accepts: a call the previous release planned whose output never matched the reference computation, which docs/guides/releases.md lets a minor or patch release refuse. Each entry names the query as the check prints it, optionally a toolchain (gcc, armclang) and target (such as mve/av0/sr0), the reason, and the issue or pull request (#123 or its URL) that shows the output was wrong. Only refusals can be allowed; a size, kernel or prepared-data change cannot.",
+  "entries": []
+}

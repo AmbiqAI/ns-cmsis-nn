@@ -96,6 +96,21 @@ A call whose output never matched the reference computation is not covered:
 making the kernel reject it or the planner refuse its layer is a fix, not a
 breaking change.
 
+CI holds every pull request to these promises: `scripts/check_planner_compat.py`
+(the `planner_compat` job in `pdsc.yml`) runs the host planner of the previous
+release, from its `ns-cmsis-nn-contracts` wheel on PyPI, and the checkout's
+planner over one corpus of layers, for every target and both toolchains. It
+fails when an accepted layer is refused or reaches another kernel, a buffer or
+`ctx` size grows, a buffer's alignment, lifetime or `ctx` role gets stricter, or
+packed or prepared output changes; smaller sizes and newly accepted layers are
+listed, not failed. It skips itself when the next release is a new major
+version, which a `!` or a `BREAKING CHANGE:` footer in a commit since that
+release, or in the pull request's title or body, makes it. A call whose output
+never matched the reference may be refused only through a reviewed entry in
+`scripts/data/planner_compat_allowlist.json`, which names the issue or pull
+request that shows the wrong output. Run it locally with
+`python3 scripts/check_planner_compat.py`.
+
 ## What's in a release
 
 Every GitHub Release contains:
