@@ -289,6 +289,26 @@ void depthwise_conv_channel_sweep_f32(void)
     }
 }
 
+// Channel counts that split into every mix of the scalar kernel's blocks of 8 and of 4 channels and its single
+// channels (13 is 8 + 4 + 1, 23 is 8 + 8 + 4 + 3), at stride 2 with padding, so that border pixels run with clipped
+// tap windows: 3x3 with pad 1, then 5x3 at stride 2x3 with pad 2x1 and no bias, then 3x3 with a clamp that bites.
+void depthwise_conv_channel_blocks_f32(void)
+{
+    const int32_t channels[] = {1, 3, 4, 7, 8, 12, 13, 20, 23};
+    cmsis_nn_dw_conv_params_f32 dp;
+    for (size_t i = 0; i < sizeof(channels) / sizeof(channels[0]); i++)
+    {
+        dw_f32_params(&dp, 1, 2, 2, 1, 1, 1, 1);
+        dw_f32_layer(1, 7, 8, channels[i], 3, 3, &dp, 1, 110 + (int32_t)i);
+        dw_f32_params(&dp, 1, 2, 3, 2, 1, 1, 1);
+        dw_f32_layer(2, 9, 8, channels[i], 5, 3, &dp, 0, 120 + (int32_t)i);
+        dw_f32_params(&dp, 1, 2, 2, 1, 1, 1, 1);
+        dp.activation.min = -0.5f;
+        dp.activation.max = 0.5f;
+        dw_f32_layer(1, 7, 8, channels[i], 3, 3, &dp, 1, 130 + (int32_t)i);
+    }
+}
+
 // Kernels 3x3 / 5x5 / 2x3 at strides 1 / 2 / 3, SAME-style padding, tail channel count.
 void depthwise_conv_kernel_stride_sweep_f32(void)
 {

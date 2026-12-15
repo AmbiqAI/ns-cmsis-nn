@@ -161,6 +161,18 @@ static inline unsigned clz_u32(unsigned long mask)
 #endif
 
 /**
+ * @brief Function attribute that turns off floating-point contraction (fused multiply-add) for one function.
+ *
+ * GCC has no source pragma for this and contracts under -ffast-math. Other compilers get an empty macro and keep
+ * their command-line setting.
+ */
+#if defined(__GNUC__) && !defined(__clang__) && !defined(__ICCARM__)
+    #define ARM_NN_F32_NO_CONTRACT __attribute__((optimize("fp-contract=off")))
+#else
+    #define ARM_NN_F32_NO_CONTRACT
+#endif
+
+/**
  *
  * @brief Compiler specific diagnostic adjustment / fixes if applicable
  *
@@ -173,6 +185,18 @@ static inline unsigned clz_u32(unsigned long mask)
         // https://gcc.gnu.org/pipermail/gcc-patches/2022-December/607963.html
         #define ARM_GCC_12_2_ICE
     #endif
+#endif
+
+/**
+ * @brief Placed before a loop with a small trip count, such as a filter's taps: clang does not unroll it.
+ *
+ * Clang's unrolled copy of such a loop rarely runs, and the remainder code it adds is slower than the plain loop.
+ * Empty for other compilers.
+ */
+#if defined(__clang__)
+    #define ARM_NN_SHORT_LOOP _Pragma("clang loop unroll(disable)")
+#else
+    #define ARM_NN_SHORT_LOOP
 #endif
 
 #include <stdint.h>

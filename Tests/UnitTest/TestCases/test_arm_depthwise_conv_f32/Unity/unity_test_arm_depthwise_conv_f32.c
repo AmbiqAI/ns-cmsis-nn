@@ -35,6 +35,8 @@ void test_depthwise_conv_layout_gate_f32(void) { depthwise_conv_layout_gate_f32(
 
 void test_depthwise_conv_channel_sweep_f32(void) { depthwise_conv_channel_sweep_f32(); }
 
+void test_depthwise_conv_channel_blocks_f32(void) { depthwise_conv_channel_blocks_f32(); }
+
 void test_depthwise_conv_kernel_stride_sweep_f32(void) { depthwise_conv_kernel_stride_sweep_f32(); }
 
 void test_depthwise_conv_valid_and_asymmetric_f32(void) { depthwise_conv_valid_and_asymmetric_f32(); }
