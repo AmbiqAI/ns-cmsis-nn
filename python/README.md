@@ -25,8 +25,21 @@ neither keeps its own port of the library's dispatch, sizing or weight preparati
   includes `arm_nn_build_target.h` and, for each `requires` token of each implementation and of its route, tests the
   token's `ARM_NN_BUILD_HAS_*` macro, so a build that lacks one stops with an `#error` naming the implementation and
   the token. It pins no ISA or toolchain, so portable source can carry it to every build that meets the tokens.
-  A generator that does plan for one exact build can also define `ARM_NN_EXPECT_*` and include
-  `arm_nn_build_target_check.h`, which stops a compile or link for any other build (see that header).
+  A generator that does plan for one exact build can also pin it with `arm_nn_build_target_check.h`. Define the
+  plan's `ARM_NN_EXPECT_*` values and include the header, so a compiler that builds anything else stops with an
+  `#error` per difference, and call `ARM_NN_LIBRARY_STAMP()` once from code that is linked, such as the model's init,
+  so linking against a library archive of another build fails with an undefined reference to the planned stamp.
+  Without that call the link check does nothing. For an M55 plan with gcc:
+
+  ```c
+  #define ARM_NN_EXPECT_ISA ARM_NN_ISA_MVE
+  #define ARM_NN_EXPECT_AUTOVECTORIZE 0
+  #define ARM_NN_EXPECT_SINGLE_ROUNDING 0
+  #define ARM_NN_EXPECT_TOOLCHAIN ARM_NN_TOOLCHAIN_ID_GCC
+  #include "arm_nn_build_target_check.h"
+
+  int model_init(void) { return ARM_NN_LIBRARY_STAMP() == 1 ? 0 : -1; }
+  ```
 
 Every inconsistency raises (`ContractError`, `PlannerError`, `PlanRefused`, `BuildTargetError`); nothing falls back
 to a default.
