@@ -43,6 +43,12 @@
     !defined(__ARM_FEATURE_BTI_DEFAULT)
     #define CONV1X1_DSP_IMPL
 
+    /* The assembly functions are naked: their first instruction must be the first one written. Without the last two
+       attributes, coverage, profiling and function-entry instrumentation (--coverage, -fprofile-arcs, -pg,
+       -finstrument-functions, -fprofile-instr-generate) insert code there that overwrites argument and callee-saved
+       registers. */
+    #define CONV1X1_DSP_ASM __attribute__((naked, noinline, no_instrument_function, no_profile_instrument_function))
+
 /*
  * Two pixels x two output channels per block. The pixel pair is widened once per weight tile into the scratch
  * buffer (int16, input offset folded in by SXTAB16, the two pixels interleaved per group of four columns); each
@@ -220,19 +226,19 @@ typedef struct
         "add sp, sp, #48\n"                                                                                            \
         "pop {r4-r11, pc}\n"
 
-__attribute__((naked, noinline)) static void conv1x1_dsp_pair_p(const conv1x1_dsp_args_t *a __attribute__((unused)))
+CONV1X1_DSP_ASM static void conv1x1_dsp_pair_p(const conv1x1_dsp_args_t *a __attribute__((unused)))
 {
     __asm__ volatile(C1_PRO C1_MID C1_STORE_PLAIN C1_EPI);
 }
-__attribute__((naked, noinline)) static void conv1x1_dsp_pair_c(const conv1x1_dsp_args_t *a __attribute__((unused)))
+CONV1X1_DSP_ASM static void conv1x1_dsp_pair_c(const conv1x1_dsp_args_t *a __attribute__((unused)))
 {
     __asm__ volatile(C1_PRO C1_MID C1_STORE_CLAMP C1_EPI);
 }
-__attribute__((naked, noinline)) static void conv1x1_dsp_pair_tp(const conv1x1_dsp_args_t *a __attribute__((unused)))
+CONV1X1_DSP_ASM static void conv1x1_dsp_pair_tp(const conv1x1_dsp_args_t *a __attribute__((unused)))
 {
     __asm__ volatile(C1_PRO C1_TAIL C1_MID C1_STORE_PLAIN C1_EPI);
 }
-__attribute__((naked, noinline)) static void conv1x1_dsp_pair_tc(const conv1x1_dsp_args_t *a __attribute__((unused)))
+CONV1X1_DSP_ASM static void conv1x1_dsp_pair_tc(const conv1x1_dsp_args_t *a __attribute__((unused)))
 {
     __asm__ volatile(C1_PRO C1_TAIL C1_MID C1_STORE_CLAMP C1_EPI);
 }
@@ -372,19 +378,19 @@ __attribute__((naked, noinline)) static void conv1x1_dsp_pair_tc(const conv1x1_d
         "add r5, r5, #4\n"                                                                                             \
         "str r5, [sp, #16]\n"
 
-__attribute__((naked, noinline)) static void conv1x1_dsp_row_p(const conv1x1_dsp_args_t *a __attribute__((unused)))
+CONV1X1_DSP_ASM static void conv1x1_dsp_row_p(const conv1x1_dsp_args_t *a __attribute__((unused)))
 {
     __asm__ volatile(C1R_PRO C1R_MID C1R_STORE_PLAIN C1_EPI);
 }
-__attribute__((naked, noinline)) static void conv1x1_dsp_row_c(const conv1x1_dsp_args_t *a __attribute__((unused)))
+CONV1X1_DSP_ASM static void conv1x1_dsp_row_c(const conv1x1_dsp_args_t *a __attribute__((unused)))
 {
     __asm__ volatile(C1R_PRO C1R_MID C1R_STORE_CLAMP C1_EPI);
 }
-__attribute__((naked, noinline)) static void conv1x1_dsp_row_tp(const conv1x1_dsp_args_t *a __attribute__((unused)))
+CONV1X1_DSP_ASM static void conv1x1_dsp_row_tp(const conv1x1_dsp_args_t *a __attribute__((unused)))
 {
     __asm__ volatile(C1R_PRO C1R_TAIL C1R_MID C1R_STORE_PLAIN C1_EPI);
 }
-__attribute__((naked, noinline)) static void conv1x1_dsp_row_tc(const conv1x1_dsp_args_t *a __attribute__((unused)))
+CONV1X1_DSP_ASM static void conv1x1_dsp_row_tc(const conv1x1_dsp_args_t *a __attribute__((unused)))
 {
     __asm__ volatile(C1R_PRO C1R_TAIL C1R_MID C1R_STORE_CLAMP C1_EPI);
 }
@@ -399,11 +405,11 @@ __attribute__((naked, noinline)) static void conv1x1_dsp_row_tc(const conv1x1_ds
         "sxtab16 r7, r12, r6, ror #8\n"                                                                                \
         "sxtab16 r6, r12, r6\n"                                                                                        \
         "stm r2!, {r4-r7}\n"
-__attribute__((naked, noinline)) static void conv1x1_dsp_widen(const int8_t *p0 __attribute__((unused)),
-                                                               const int8_t *p1 __attribute__((unused)),
-                                                               int32_t *buf __attribute__((unused)),
-                                                               int32_t groups __attribute__((unused)),
-                                                               uint32_t off2 __attribute__((unused)))
+CONV1X1_DSP_ASM static void conv1x1_dsp_widen(const int8_t *p0 __attribute__((unused)),
+                                              const int8_t *p1 __attribute__((unused)),
+                                              int32_t *buf __attribute__((unused)),
+                                              int32_t groups __attribute__((unused)),
+                                              uint32_t off2 __attribute__((unused)))
 {
     __asm__ volatile("ldr r12, [sp, #0]\n"
                      "push {r4-r7}\n"
