@@ -56,7 +56,7 @@ jobs:
         run: gcc --version
 
       - name: Build and test the wheel
-        uses: pypa/cibuildwheel@v4.3.5
+        uses: pypa/cibuildwheel@v4.4.0
         with:
           package-dir: python
           output-dir: wheelhouse
