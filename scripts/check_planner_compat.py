@@ -32,8 +32,6 @@ MANIFEST_RELPATH = Path("Tests") / "KernelContracts" / "kernel_implementations.j
 BUNDLE_RELPATH = Path("ns_cmsis_nn_contracts") / "_bundle"
 NO_TARGET = "-"
 REFERENCE_RE = re.compile(r"^(#[1-9]\d*|https://github\.com/[\w.-]+/[\w.-]+/(pull|issues)/[1-9]\d*)$")
-BREAKING_SUBJECT_RE = re.compile(r"^[a-z]+(\([^)]*\))?!:")
-BREAKING_FOOTER_RE = re.compile(r"^BREAKING[ -]CHANGE:", re.M)
 
 Version = tuple  # (major, minor, patch)
 
@@ -71,30 +69,394 @@ def release_tags(repo: Path) -> list[Version]:
     return versions
 
 
-def previous_releases(current: Version, tags: Iterable[Version]) -> list[Version]:
-    """The tagged releases at or below ``current`` that have a contracts wheel, newest first."""
-    return sorted({tag for tag in tags if FIRST_RELEASE <= tag <= current}, reverse=True)
+def previous_releases(current: Version, tags: Iterable[Version], first: Version = FIRST_RELEASE) -> list[Version]:
+    """The tagged releases from ``first`` up to ``current``, newest first."""
+    return sorted({tag for tag in tags if first <= tag <= current}, reverse=True)
 
 
-def breaking_changes(messages: Iterable[str]) -> list[str]:
-    """The subject of every message release-please reads as breaking: ``type!:`` or a BREAKING CHANGE footer."""
-    found = []
+# A port of how release-please 17.12.0 (googleapis/release-please-action@v5, release.yml) reads a commit message:
+# @conventional-commits/parser 0.4.1 and src/commit.ts. Only what decides the next version is kept: whether a commit
+# is breaking and its Release-As footer. Pinned by the parity tests in scripts/tests/test_check_planner_compat.py.
+
+
+class _ParseError(Exception):
+    pass
+
+
+_ABORT = object()
+_WHITESPACE = frozenset("﻿\t\v\f \xa0")
+
+
+class _Scanner:
+    def __init__(self, text: str) -> None:
+        self.text, self.pos = text, 0
+
+    def eof(self) -> bool:
+        return self.pos >= len(self.text)
+
+    def peek(self) -> str:
+        token = self.text[self.pos:self.pos + 1]
+        return "\r\n" if token == "\r" and self.text[self.pos + 1:self.pos + 2] == "\n" else token
+
+    def next(self, count: int = 0) -> str:
+        token = self.text[self.pos:self.pos + count] if count else self.peek()
+        self.pos += len(token)
+        return token
+
+    def enter(self, kind: str, children: bool) -> dict:
+        node = {"type": kind, "start": self.pos}
+        node["children" if children else "value"] = [] if children else ""
+        return node
+
+    def abort(self, node: dict) -> object:
+        self.pos = node["start"]
+        return _ABORT
+
+
+def _newline_token(token: str) -> bool:
+    return token[:1] in ("\r", "\n")
+
+
+def _cc_message(text: str) -> dict:
+    sc = _Scanner(text.strip(" \t\n\r\v\f\xa0﻿"))
+    node = sc.enter("message", True)
+    summary = _cc_summary(sc)
+    if summary is _ABORT:
+        raise _ParseError("summary")
+    node["children"].append(summary)
+    if sc.eof():
+        return node
+    nl = _cc_newline(sc)
+    if nl is _ABORT:
+        raise _ParseError("newline")
+    node["children"].append(nl)
+    body = _cc_body(sc)
+    if body is not _ABORT:
+        node["children"].append(body)
+    if sc.eof():
+        return node
+    if body is not _ABORT:
+        nl = _cc_newline(sc)
+        if nl is _ABORT:
+            raise _ParseError("newline")
+        node["children"].append(nl)
+    while not sc.eof():
+        footer = _cc_footer(sc)
+        if footer is _ABORT:
+            break
+        node["children"].append(footer)
+        nl = _cc_newline(sc)
+        if nl is _ABORT:
+            break
+        node["children"].append(nl)
+    return node
+
+
+def _cc_summary(sc: _Scanner):
+    node = sc.enter("summary", True)
+    kind = _cc_type(sc)
+    if kind is _ABORT:
+        return kind
+    node["children"].append(kind)
+    for part in (_cc_scope(sc), _cc_breaking(sc)):
+        if part is not _ABORT:
+            node["children"].append(part)
+    separator = _cc_separator(sc)
+    if separator is _ABORT:
+        return sc.abort(node)
+    node["children"].append(separator)
+    whitespace = _cc_whitespace(sc)
+    if whitespace is not _ABORT:
+        node["children"].append(whitespace)
+    node["children"].append(_cc_text(sc))
+    return node
+
+
+def _cc_type(sc: _Scanner):
+    node = sc.enter("type", False)
+    while not sc.eof():
+        token = sc.peek()
+        if token in "()!:" or token in _WHITESPACE or _newline_token(token):
+            break
+        node["value"] += sc.next()
+    return sc.abort(node) if node["value"] == "" else node
+
+
+def _cc_text(sc: _Scanner) -> dict:
+    node = sc.enter("text", False)
+    while not sc.eof() and not _newline_token(sc.peek()):
+        node["value"] += sc.next()
+    return node
+
+
+def _cc_scope(sc: _Scanner):
+    if sc.peek() != "(":
+        return _ABORT
+    sc.next()
+    node = sc.enter("scope", False)
+    while not sc.eof():
+        token = sc.peek()
+        if token in "()" or _newline_token(token):
+            break
+        node["value"] += sc.next()
+    if sc.peek() != ")":
+        raise _ParseError("scope")  # the parser throws here, and release-please retries a sanitized message
+    sc.next()
+    return sc.abort(node) if node["value"] == "" else node
+
+
+def _cc_body(sc: _Scanner):
+    node = sc.enter("body", True)
+    if _cc_pre_footer(sc) is not _ABORT:
+        return sc.abort(node)
+    marker = _cc_breaking(sc, allow_bang=False)
+    if marker is not _ABORT and sc.peek() == ":":
+        node["children"] += [marker, _cc_separator(sc)]
+        whitespace = _cc_whitespace(sc)
+        if whitespace is not _ABORT:
+            node["children"].append(whitespace)
+    node["children"].append(_cc_text(sc))
+    nl = _cc_newline(sc)
+    if nl is not _ABORT:
+        rest = _cc_body(sc)
+        if rest is _ABORT:
+            sc.abort(nl)
+        else:
+            node["children"] += [nl, *rest["children"]]
+    return node
+
+
+def _cc_pre_footer(sc: _Scanner):
+    node = sc.enter("pre-footer", True)
+    while not sc.eof():
+        _cc_newline(sc)
+        if _cc_footer(sc) is _ABORT:
+            return sc.abort(node)
+    return node
+
+
+def _cc_footer(sc: _Scanner):
+    node = sc.enter("footer", True)
+    token = _cc_token(sc)
+    if token is _ABORT:
+        return token
+    node["children"].append(token)
+    separator = _cc_separator(sc)
+    if separator is _ABORT:
+        return sc.abort(node)
+    node["children"].append(separator)
+    whitespace = _cc_whitespace(sc)
+    if whitespace is not _ABORT:
+        node["children"].append(whitespace)
+    value = sc.enter("value", True)
+    value["children"].append(_cc_text(sc))
+    while True:
+        continuation = _cc_continuation(sc)
+        if continuation is _ABORT:
+            break
+        value["children"].append(continuation)
+    node["children"].append(value)
+    return node
+
+
+def _cc_token(sc: _Scanner):
+    node = sc.enter("token", True)
+    marker = _cc_breaking(sc)
+    if marker is not _ABORT:
+        node["children"].append(marker)
+        return node
+    kind = _cc_type(sc)
+    if kind is _ABORT:
+        return kind
+    node["children"].append(kind)
+    for part in (_cc_scope(sc), _cc_breaking(sc)):
+        if part is not _ABORT:
+            node["children"].append(part)
+    return node
+
+
+def _cc_breaking(sc: _Scanner, allow_bang: bool = True):
+    node = sc.enter("breaking-change", False)
+    if sc.peek() == "!" and allow_bang:
+        node["value"] = sc.next()
+    elif sc.text.startswith(("BREAKING CHANGE", "BREAKING-CHANGE"), sc.pos):
+        node["value"] = sc.next(len("BREAKING CHANGE"))
+    return sc.abort(node) if node["value"] == "" else node
+
+
+def _cc_continuation(sc: _Scanner):
+    node = sc.enter("continuation", True)
+    nl = _cc_newline(sc)
+    if nl is _ABORT:
+        return nl
+    whitespace = _cc_whitespace(sc)
+    if whitespace is _ABORT:
+        return sc.abort(node)
+    node["children"] += [nl, whitespace, _cc_text(sc)]
+    return node
+
+
+def _cc_separator(sc: _Scanner):
+    node = sc.enter("separator", False)
+    if sc.peek() == ":":
+        node["value"] = sc.next()
+        return node
+    if sc.peek() == " ":
+        sc.next()
+        if sc.peek() == "#":
+            sc.next()
+            node["value"] = " #"
+            return node
+    return sc.abort(node)
+
+
+def _cc_whitespace(sc: _Scanner):
+    node = sc.enter("whitespace", False)
+    while sc.peek() in _WHITESPACE and sc.peek() != "":
+        node["value"] += sc.next()
+    return sc.abort(node) if node["value"] == "" else node
+
+
+def _cc_newline(sc: _Scanner):
+    node = sc.enter("newline", False)
+    while _newline_token(sc.peek()):
+        node["value"] += sc.next()
+    return sc.abort(node) if node["value"] == "" else node
+
+
+def _walk(node: dict, ancestors: tuple = ()):
+    """Depth-first, parents before children, as unist-util-visit visits."""
+    yield node, ancestors
+    for child in node.get("children", ()):
+        yield from _walk(child, (*ancestors, node))
+
+
+def _to_commits(ast: dict) -> list[dict]:
+    """commit.ts toConventionalChangelogFormat(): the header commit and any footer that reads as a commit."""
+    summary = next(node for node, _ in _walk(ast) if node["type"] == "summary")
+    body = next((node for node, _ in _walk(ast) if node["type"] == "body"), None)
+    header = {"type": "", "subject": "", "body": "", "breaking": "", "release_as": None}
+    for node, _ in _walk(summary):
+        if node["type"] in ("type", "text"):
+            header["type" if node["type"] == "type" else "subject"] = node["value"]
+    if body is not None:
+        header["body"] = "".join(n["value"] for n, _ in _walk(body) if n["type"] in ("text", "newline"))
+    breaking = ""
+    for node, ancestors in _walk(ast):
+        if node["type"] != "breaking-change" or not ancestors:
+            continue
+        parent = ancestors[-1]
+        if parent["type"] == "summary":
+            breaking = header["subject"]
+        elif parent["type"] == "body":
+            breaking, hit = "", False
+            for child, _ in _walk(parent):
+                if child["type"] == "breaking-change":
+                    hit = True
+                elif hit and child["type"] in ("text", "newline"):
+                    breaking += child["value"]
+        elif parent["type"] == "token" and "BREAKING" in node["value"]:
+            for child, _ in _walk(ancestors[-2]):
+                if child["type"] in ("text", "newline"):
+                    breaking = child["value"]
+    # commit.ts also matches BREAKING-CHANGE against String(body), which is "[object Object]": it never matches.
+    header["breaking"] = breaking
+    commits = []
+    for node, ancestors in _walk(ast):
+        if node["type"] != "type" or not ancestors or ancestors[-1]["type"] != "token":
+            continue
+        footer, text = ancestors[-2], ""
+        for child, _ in _walk(footer):
+            kind = child["type"]
+            if kind == "scope":
+                text += f"({child['value']})"
+            elif kind == "separator":
+                text += "" if "#" in child["value"] else child["value"] + " "
+            elif kind in ("type", "breaking-change", "text", "newline"):
+                text += child["value"]
+        if node["value"].lower() == "release-as":
+            header["release_as"] = [c["value"] for c, _ in _walk(footer) if c["type"] == "text"][-1]
+        try:
+            commits += _to_commits(_cc_message(text))
+        except _ParseError:
+            pass
+    return [*commits, header]
+
+
+_UNTERMINATED_SCOPE_RE = re.compile(r"^[^\s:!()]+\([^()\r\n]*(?:\(|\r?$)")
+_NESTED_SPLIT_RE = re.compile(
+    r"\r?\n\r?\n(?=(?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(?:\(.*?\))?: )")
+_BODY_BREAKING_RE = re.compile(r"BREAKING-CHANGE:\s*([^\n\r  ]*)")
+
+
+def _split_messages(message: str) -> list[str]:
+    parts = message.split("BEGIN_NESTED_COMMIT")
+    messages = [parts[0]]
+    for part in parts[1:]:
+        nested, *rest = part.split("END_NESTED_COMMIT")
+        messages.append(nested)
+        messages[0] += "END_NESTED_COMMIT".join(rest)
+    return [*[m for m in _NESTED_SPLIT_RE.split(messages[0]) if m], *messages[1:]]
+
+
+def conventional_commits(message: str) -> list[dict]:
+    """The commits release-please reads from one commit message, each with ``type``, ``subject``, ``breaking``
+    (bool) and ``release_as`` (the footer's text or None). A message it cannot parse yields none."""
+    out = []
+    for part in _split_messages(message):
+        try:
+            try:
+                ast = _cc_message(part)
+            except _ParseError:
+                lines = part.split("\n")
+                sanitized = "\n".join([lines[0], *[f" {line}" if _UNTERMINATED_SCOPE_RE.match(line) else line
+                                                   for line in lines[1:]]])
+                if sanitized == part:
+                    raise
+                ast = _cc_message(sanitized)
+        except _ParseError:
+            continue
+        for commit in _to_commits(ast):
+            match = _BODY_BREAKING_RE.search(commit["body"])
+            breaking = commit["breaking"] != "" or bool(match and match.group(1))
+            out.append({"type": commit["type"], "subject": commit["subject"], "breaking": breaking,
+                        "release_as": commit["release_as"]})
+    return out
+
+
+def next_release(messages: Sequence[str]) -> tuple[Optional[str], list[str]]:
+    """(the Release-As version, the breaking subjects) release-please reads from ``messages``, newest first. The
+    newest Release-As wins and makes breaking markers irrelevant, as in its DefaultVersioningStrategy."""
+    breaking = []
     for message in messages:
-        subject = message.strip().splitlines()[0] if message.strip() else ""
-        if BREAKING_SUBJECT_RE.match(subject) or BREAKING_FOOTER_RE.search(message):
-            found.append(subject)
-    return found
+        for commit in conventional_commits(message):
+            if commit["release_as"] is not None:
+                return commit["release_as"], []
+            if commit["breaking"]:
+                breaking.append(f"{commit['type']}: {commit['subject']}")
+    return None, breaking
 
 
 def commit_messages_since(repo: Path, version: Version) -> list[str]:
+    """Commit messages after the tag of ``version``, newest first."""
     log = git(repo, "log", "--format=%B%x00", f"v{show(version)}..HEAD")
     return [message for message in log.split("\0") if message.strip()]
 
 
-def skip_reason(current: Version, previous: Version, breaking: Sequence[str]) -> Optional[str]:
-    """Why the promise does not bind this tree, or None when it does."""
-    if current[0] > previous[0]:
-        return f"{show(current)} is a new major version after {show(previous)}; a major release may break the promise"
+def skip_reason(current: Version, previous: Version, messages: Sequence[str]) -> Optional[str]:
+    """Why the promise does not bind this tree, or None when it does. A version already stamped (a release PR, or
+    --current) is the release; otherwise the next one is what release-please makes of the commits since."""
+    if current != previous:
+        if current[0] > previous[0]:
+            return f"{show(current)} is a new major version after {show(previous)}"
+        return None
+    release_as, breaking = next_release(messages)
+    if release_as is not None:
+        try:
+            forced = parse_version(release_as)
+        except ValueError:
+            raise ValueError(f"a Release-As footer names {release_as!r}, which is not a version") from None
+        return f"a Release-As footer makes the next release {show(forced)}" if forced[0] > previous[0] else None
     if breaking:
         return (f"a breaking change is pending, so the next release after {show(previous)} is a new major version: "
                 + "; ".join(repr(subject) for subject in breaking))
@@ -122,9 +484,11 @@ def _out(size: int, kernel: int, stride: int, pad: int, dilation: int) -> int:
     return (size + 2 * pad - dilation * (kernel - 1) - 1) // stride + 1
 
 
-def _dw_layer(n, h, w, cin, ch_mult, kernel, stride=(1, 1), pad=(0, 0), dilation=(1, 1)) -> Optional[dict]:
-    oh = _out(h, kernel[0], stride[0], pad[0], dilation[0])
-    ow = _out(w, kernel[1], stride[1], pad[1], dilation[1])
+def _dw_layer(n, h, w, cin, ch_mult, kernel, stride=(1, 1), pad=(0, 0), dilation=(1, 1),
+              out=None) -> Optional[dict]:
+    """``out`` (h, w) overrides the output size the window arithmetic gives."""
+    oh, ow = out or (_out(h, kernel[0], stride[0], pad[0], dilation[0]), _out(w, kernel[1], stride[1], pad[1],
+                                                                               dilation[1]))
     if oh < 1 or ow < 1:
         return None
     cout = cin * ch_mult
@@ -167,7 +531,30 @@ def depthwise_layers() -> list[dict]:
     for kernel in ((255, 257), (256, 256)):
         layers.append(_dw_layer(1, *kernel, 1, 1, kernel))
     layers.append(_dw_layer(1, 46341, 46341, 1, 1, (1, 1)))
+    layers += _dw_geometry_layers()
     return [layer for layer in layers if layer is not None]
+
+
+def output_sizes(size: int, kernel: int, stride: int, pad: int) -> list[int]:
+    """Output sizes to try on one axis: 1 and 2, and the window arithmetic's answer and its neighbours, so the
+    corpus has layers whose last window reads past the input or covers only padding."""
+    conventional = _out(size, kernel, stride, pad, 1)
+    return sorted({n for n in (1, 2, conventional - 1, conventional, conventional + 1, conventional + 2) if n >= 1})
+
+
+def _dw_geometry_layers() -> list[dict]:
+    """Small layers whose output size is chosen apart from the input, kernel, stride and padding, on both sides of
+    the size they imply; the 3x3 routes and entries, whose taps must stay inside the input, get the most."""
+    layers = []
+    shapes = [((3, 3), (1, 1), c) for c in (1, 16)] + [((3, 3), (2, 2), 16), ((3, 3), (1, 1), 64),
+                                                         ((5, 5), (1, 1), 1), ((1, 1), (1, 1), 16)]
+    for kernel, stride, cin in shapes:
+        for hw in ((3, 2), (2, 3), (1, 3), (3, 1), (3, 3), (4, 4), (5, 7)):
+            for pad in ((0, 0), (1, 1), (1, 0), (0, 1)):
+                for oh in output_sizes(hw[0], kernel[0], stride[0], pad[0]):
+                    for ow in output_sizes(hw[1], kernel[1], stride[1], pad[1]):
+                        layers.append(_dw_layer(1, *hw, cin, 1, kernel, stride, pad, out=(oh, ow)))
+    return layers
 
 
 def fully_connected_layers() -> list[dict]:
@@ -179,6 +566,10 @@ def fully_connected_layers() -> list[dict]:
                 layers.append({"input_dims": [n, 1, 1, acc], "filter_dims": [acc, 1, 1, out],
                                "output_dims": [n, 1, 1, out]})
     layers.append({"input_dims": [1, 2, 2, 4], "filter_dims": [16, 1, 1, 16], "output_dims": [1, 1, 1, 16]})
+    for n, acc, out, out_dims in ((1, 16, 16, [2, 1, 1, 16]), (2, 16, 16, [1, 1, 1, 16]),
+                                  (1, 16, 16, [1, 1, 1, 15]), (1, 16, 16, [1, 1, 1, 17]),
+                                  (1, 16, 16, [1, 2, 2, 16])):  # output dims apart from the input and filter
+        layers.append({"input_dims": [n, 1, 1, acc], "filter_dims": [acc, 1, 1, out], "output_dims": out_dims})
     for out in (32767, 32768):  # weights at and past int32_t elements
         layers.append({"input_dims": [1, 1, 1, 65536], "filter_dims": [65536, 1, 1, out],
                        "output_dims": [1, 1, 1, out]})
@@ -197,6 +588,15 @@ def pool_layers() -> list[dict]:
                         if oh >= 1 and ow >= 1:
                             layers.append({"input_dims": [1, *hw, c], "kernel_hw": list(kernel),
                                            "output_dims": [1, oh, ow, c], "stride": list(stride),
+                                           "padding": list(pad)})
+    for hw in ((3, 2), (2, 3), (1, 3), (3, 3), (4, 4), (5, 7)):  # output sizes apart from the windows
+        for kernel in ((2, 2), (3, 3)):
+            for stride in ((1, 1), (2, 2)):
+                for pad in ((0, 0), (1, 1), (1, 0)):
+                    for oh in output_sizes(hw[0], kernel[0], stride[0], pad[0]):
+                        for ow in output_sizes(hw[1], kernel[1], stride[1], pad[1]):
+                            layers.append({"input_dims": [1, *hw, 4], "kernel_hw": list(kernel),
+                                           "output_dims": [1, oh, ow, 4], "stride": list(stride),
                                            "padding": list(pad)})
     # The average pool's window limit, 255 x 65537 input elements, and a batch of 2.
     for kernel in ((255, 65537), (256, 65537)):
@@ -507,6 +907,95 @@ def compare_manifests(old: Mapping[str, Any], new: Mapping[str, Any], report: Re
                                            "absent", new_by_id[impl_id]["entry"]))
 
 
+_COMMENT_RE = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
+_TYPEDEF_STRUCT_RE = re.compile(r"\btypedef\s+struct\b[^{;]*\{")
+_TYPE_NAME_RE = re.compile(r"\b(?:cmsis_nn|arm_nn|arm_cmsis_nn)_\w+")
+SIGNATURES_RELPATH = Path("Tests") / "KernelContracts" / "kernel_contracts.json"
+
+
+def parse_structs(text: str) -> dict[str, list[str]]:
+    """Every ``typedef struct {...} name;`` in a header: its member declarations, whitespace normalized."""
+    text = _COMMENT_RE.sub(" ", text)
+    structs = {}
+    for match in _TYPEDEF_STRUCT_RE.finditer(text):
+        depth, end = 1, match.end()
+        while depth and end < len(text):
+            depth += {"{": 1, "}": -1}.get(text[end], 0)
+            end += 1
+        name = re.match(r"\s*(\w+)\s*;", text[end:])
+        if name:
+            members = text[match.end():end - 1].split(";")
+            structs[name.group(1)] = [" ".join(m.split()) for m in members if m.strip()]
+    return structs
+
+
+def read_api(root: Path) -> dict:
+    """The signature export and the typedef'd structs of ``Include/`` of a checkout or a wheel's bundle."""
+    functions = json.loads((root / SIGNATURES_RELPATH).read_text(encoding="utf-8"))["functions"]
+    structs: dict[str, list[str]] = {}
+    for header in sorted((root / "Include").rglob("*.h")):
+        structs.update(parse_structs(header.read_text(encoding="utf-8", errors="replace")))
+    return {"functions": {f["name"]: f for f in functions}, "structs": structs}
+
+
+def planned_symbols(manifest: Mapping[str, Any]) -> set[str]:
+    """Every public function a plan can name: entries, wrappers, size queries, preparation steps and predicates."""
+    symbols = set()
+    for impl in manifest["implementations"]:
+        symbols.add(impl["entry"])
+        if impl["routed_by"] != "direct":
+            symbols.add(impl["routed_by"]["wrapper"])
+        symbols.update(b["size_query"]["symbol"] for b in impl["buffers"] if b["size_query"] is not None)
+        symbols.update(step["symbol"] for step in impl["prepare"])
+        eligibility = impl.get("eligibility")
+        if eligibility and eligibility.get("predicate") and not eligibility.get("predicate_static"):
+            symbols.add(eligibility["predicate"])
+    return symbols
+
+
+def _signature(function: Mapping[str, Any]) -> str:
+    params = ", ".join(f"{' '.join(p['type'].split())} {p['name']}{p.get('extent', '')}" for p in function["params"])
+    return f"{' '.join(function['returns'].split())} {function['name']}({params})"
+
+
+def compare_api(old: Mapping[str, Any], new: Mapping[str, Any], symbols: Iterable[str], report: Report) -> None:
+    """Each planned function keeps its return type and its parameters' types and names in order (names too, so two
+    same-typed parameters cannot swap unseen), no parameter starts being written, and every struct those reach
+    (through members too) keeps its members."""
+    def flag(kind: str, where: str, before: str, after: str) -> None:
+        report.violations.append(Finding(kind, NO_TARGET, NO_TARGET, where, before, after))
+
+    pending = []
+    for name in sorted(symbols):
+        o = old["functions"].get(name)
+        if o is None:
+            continue
+        n = new["functions"].get(name)
+        if n is None:
+            flag("function removed", f"api[{name}]", _signature(o), "absent")
+            continue
+        if _signature(o) != _signature(n):
+            flag("signature changed", f"api[{name}]", _signature(o), _signature(n))
+        for po, pn in zip(o["params"], n["params"]):
+            if "out" in pn["direction"] and "out" not in po["direction"]:
+                flag("parameter becomes written", f"api[{name}].{pn['name']}", po["direction"], pn["direction"])
+        if o["guards"] != n["guards"]:
+            flag("guards changed", f"api[{name}]", " && ".join(o["guards"]) or "none",
+                 " && ".join(n["guards"]) or "none")
+        pending += [t for p in o["params"] for t in _TYPE_NAME_RE.findall(p["type"])]
+    seen = set()
+    while pending:
+        struct = pending.pop()
+        if struct in seen or struct not in old["structs"]:
+            continue
+        seen.add(struct)
+        members = old["structs"][struct]
+        if new["structs"].get(struct) != members:
+            flag("struct changed", f"api[{struct}]", "; ".join(members),
+                 "; ".join(new["structs"][struct]) if struct in new["structs"] else "absent")
+        pending += [t for m in members for t in _TYPE_NAME_RE.findall(m)]
+
+
 # --- The allowlist -----------------------------------------------------------------------------------------------
 
 ALLOWLIST_ENTRY_KEYS = {"query", "toolchain", "target", "reason", "reference"}
@@ -570,20 +1059,6 @@ def fetch_wheel(version: Version, dest: Path) -> Path:
     return unpack_wheel(wheels[0], dest / "wheel")
 
 
-def fetch_previous(candidates: Sequence[Version], work: Path) -> tuple[Version, Path]:
-    """The newest of ``candidates`` whose wheel PyPI serves, trying two: a release just tagged may not be uploaded
-    yet, and the release before it is bound by the same promise."""
-    for index, version in enumerate(candidates[:2]):
-        try:
-            return version, fetch_wheel(version, work / show(version))
-        except subprocess.CalledProcessError:
-            if index + 1 < min(2, len(candidates)):
-                print(f"warning: no {DISTRIBUTION} {show(version)} wheel on PyPI for this host; comparing against "
-                      f"{show(candidates[index + 1])} instead", file=sys.stderr)
-    raise SystemExit(f"error: cannot download a {DISTRIBUTION} wheel of {show(candidates[0])} from PyPI "
-                     "(network, or a release not published); pass --previous-wheel")
-
-
 def unpack_wheel(wheel: Path, dest: Path) -> Path:
     with zipfile.ZipFile(wheel) as archive:
         for member in archive.namelist():
@@ -641,9 +1116,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--current", help="this tree's version (default: .release-please-manifest.json)")
     parser.add_argument("--previous-wheel", type=Path, help="a downloaded wheel of the previous release, instead "
                                                             "of fetching it from PyPI")
-    parser.add_argument("--pending-message", action="append", default=[],
-                        help="a commit or PR message not yet in the history (the PR title and body); a breaking "
-                             "marker in it skips the check like a breaking commit does")
     parser.add_argument("--allowlist", type=Path, default=ALLOWLIST)
     parser.add_argument("--toolchain", action="append", choices=TOOLCHAINS, dest="toolchains")
     parser.add_argument("--list-limit", type=int, default=25, help="findings listed per kind (default 25)")
@@ -654,43 +1126,44 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 0
 
     current = parse_version(args.current) if args.current else manifest_version(REPO)
-    candidates = [parse_version(args.previous)] if args.previous else previous_releases(current, release_tags(REPO))
-    if not candidates:
-        print(f"error: no release tag between {show(FIRST_RELEASE)} and {show(current)}; fetch the tags "
-              "(actions/checkout with fetch-depth: 0) or pass --previous", file=sys.stderr)
+    if args.previous:
+        previous = parse_version(args.previous)
+    else:
+        candidates = previous_releases(current, release_tags(REPO))
+        if not candidates:
+            print(f"error: no release tag between {show(FIRST_RELEASE)} and {show(current)}; fetch the tags "
+                  "(actions/checkout with fetch-depth: 0) or pass --previous", file=sys.stderr)
+            return 2
+        previous = candidates[0]
+    try:
+        history = commit_messages_since(REPO, previous)
+    except subprocess.CalledProcessError as error:
+        print(f"error: cannot read the history since v{show(previous)} ({error.stderr.strip()}); fetch the tags and "
+              "history (actions/checkout with fetch-depth: 0)", file=sys.stderr)
         return 2
-
-    def skipped(previous: Version) -> Optional[str]:
-        try:
-            history = commit_messages_since(REPO, previous)
-        except subprocess.CalledProcessError as error:
-            raise SystemExit(f"error: cannot read the history since v{show(previous)} ({error.stderr.strip()}); "
-                             "fetch the tags and history (actions/checkout with fetch-depth: 0)") from None
-        return skip_reason(current, previous, breaking_changes([*history, *args.pending_message]))
-
-    reason = skipped(candidates[0])
+    reason = skip_reason(current, previous, history)
     if reason:
-        print(f"Planner compatibility check skipped: {reason}.")
+        print(f"Planner compatibility check skipped: {reason}; a major release may break the promise.")
         return 0
     allowlist = load_allowlist(args.allowlist)
     toolchains = args.toolchains or list(TOOLCHAINS)
 
     with tempfile.TemporaryDirectory(prefix="planner-compat-") as tmp:
         work = Path(tmp)
-        if args.previous_wheel:
-            previous, old_dir = candidates[0], unpack_wheel(args.previous_wheel, work / "wheel")
-        else:
-            previous, old_dir = fetch_previous(candidates if not args.previous else candidates[:1], work)
-            if previous != candidates[0]:
-                reason = skipped(previous)
-                if reason:
-                    print(f"Planner compatibility check skipped: {reason}.")
-                    return 0
+        try:
+            old_dir = (unpack_wheel(args.previous_wheel, work / "wheel") if args.previous_wheel
+                       else fetch_wheel(previous, work))
+        except (subprocess.CalledProcessError, RuntimeError) as error:
+            print(f"error: cannot get the {DISTRIBUTION} {show(previous)} wheel for this host ({error}). If "
+                  f"v{show(previous)} was tagged moments ago, its wheel may not be on PyPI yet: re-run once the "
+                  "release workflow has published it. Otherwise pass --previous-wheel.", file=sys.stderr)
+            return 2
         old_manifest = json.loads((old_dir / BUNDLE_RELPATH / MANIFEST_RELPATH).read_text(encoding="utf-8"))
         if parse_version(old_manifest["library_version"]) != previous:
             print(f"error: the previous wheel carries {old_manifest['library_version']}, not {show(previous)}",
                   file=sys.stderr)
             return 2
+        old_api = read_api(old_dir / BUNDLE_RELPATH)
         new_manifest = json.loads((REPO / MANIFEST_RELPATH).read_text(encoding="utf-8"))
         corpus = build_corpus(old_manifest)
         corpus_path = work / "corpus.json"
@@ -708,6 +1181,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     report = Report()
     compare_manifests(old_manifest, new_manifest, report)
+    compare_api(old_api, read_api(REPO), planned_symbols(old_manifest), report)
     packed = packed_buffers(old_manifest)
     for toolchain in toolchains:
         compare_answers(corpus, toolchain, results[("old", toolchain)]["answers"],

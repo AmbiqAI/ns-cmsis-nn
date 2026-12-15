@@ -347,9 +347,9 @@ jobs:
   planner_compat:
     # Holds the checkout's host planner to the previous release's (its
     # ns-cmsis-nn-contracts wheel from PyPI), as docs/guides/releases.md
-    # promises within a major version. The tags and history say which release
-    # that is and whether a breaking change is pending; the PR title and body
-    # count as pending too.
+    # promises within a major version. The tags and commit messages alone say
+    # which release that is and whether the next one is a major: PR metadata
+    # can change without re-running CI.
     name: Planner compatibility with the previous release
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -365,13 +365,7 @@ jobs:
           python-version: "3.11"
 
       - name: Compare the planners
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: |
-          python3 scripts/check_planner_compat.py \
-            --pending-message "$(printf '%s\n\n%s' "$PR_TITLE" "$PR_BODY")" \
-            --json-report planner-compat-report.json
+        run: python3 scripts/check_planner_compat.py --json-report planner-compat-report.json
 
       - name: Upload the report
         if: ${{ !cancelled() }}

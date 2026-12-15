@@ -10,7 +10,9 @@ Run with: python3 scripts/tests/test_check_planner_compat.py
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import sys
 import tempfile
@@ -120,25 +122,136 @@ class CompareManifestsTest(unittest.TestCase):
 
 class VersionTest(unittest.TestCase):
     def test_previous_releases_start_at_the_first_wheel(self):
-        tags = [(7, 49, 0), (7, 50, 0), (7, 50, 1), (7, 51, 0), (7, 52, 0)]
-        self.assertEqual(compat.previous_releases((7, 51, 0), tags), [(7, 51, 0), (7, 50, 1), (7, 50, 0)])
-        self.assertEqual(compat.previous_releases((7, 49, 0), tags), [])
+        tags = [(3, 9, 0), (3, 10, 0), (3, 10, 1), (3, 11, 0), (3, 12, 0)]
+        first = (3, 10, 0)
+        self.assertEqual(compat.previous_releases((3, 11, 0), tags, first), [(3, 11, 0), (3, 10, 1), (3, 10, 0)])
+        self.assertEqual(compat.previous_releases((3, 9, 0), tags, first), [])
 
     def test_major_bump_skips(self):
-        self.assertIn("new major version", compat.skip_reason((8, 0, 0), (7, 52, 0), []))
-        self.assertIsNone(compat.skip_reason((7, 53, 0), (7, 52, 0), []))
-        self.assertIsNone(compat.skip_reason((7, 52, 0), (7, 52, 0), []))
+        self.assertIn("new major version", compat.skip_reason((4, 0, 0), (3, 12, 0), []))
+        self.assertIsNone(compat.skip_reason((3, 13, 0), (3, 12, 0), []))
+        self.assertIsNone(compat.skip_reason((3, 12, 0), (3, 12, 0), ["feat: add a kernel"]))
 
     def test_pending_breaking_change_skips(self):
-        breaking = compat.breaking_changes(["feat: add a kernel", "fix(planner)!: refuse a layer\n\nbody",
-                                            "feat: x\n\nBREAKING CHANGE: the ctx grows", "docs: y\n\n* feat!: z"])
-        self.assertEqual(breaking, ["fix(planner)!: refuse a layer", "feat: x"])
-        self.assertIn("breaking change is pending", compat.skip_reason((7, 52, 0), (7, 52, 0), breaking))
+        reason = compat.skip_reason((3, 12, 0), (3, 12, 0), ["feat: add a kernel", "fix(planner)!: refuse a layer"])
+        self.assertIn("breaking change is pending", reason)
+        self.assertIn("refuse a layer", reason)
+
+    def test_stamped_same_major_release_is_enforced_despite_markers(self):
+        # A release PR (or --current) already names the version: it wins over a breaking marker.
+        self.assertIsNone(compat.skip_reason((3, 13, 0), (3, 12, 0), ["fix!: refuse a layer"]))
+        self.assertIsNone(compat.skip_reason((3, 13, 0), (3, 12, 0),
+                                             ["fix!: refuse a layer", "chore: pin\n\nRelease-As: 3.13.0"]))
+
+    def test_release_as_decides_the_next_version(self):
+        breaking_then_pin = ["fix!: refuse a layer", "chore: pin\n\nRelease-As: 3.13.0"]
+        self.assertIsNone(compat.skip_reason((3, 12, 0), (3, 12, 0), breaking_then_pin))
+        self.assertIn("Release-As", compat.skip_reason((3, 12, 0), (3, 12, 0), ["chore: x\n\nRelease-As: 4.0.0"]))
 
     def test_parse_version(self):
-        self.assertEqual(compat.parse_version("v7.50.0"), (7, 50, 0))
+        self.assertEqual(compat.parse_version("v3.10.0"), (3, 10, 0))
         with self.assertRaises(ValueError):
-            compat.parse_version("7.50")
+            compat.parse_version("3.10")
+
+
+class ReleasePleaseParityTest(unittest.TestCase):
+    """Expected answers follow release-please 17.12.0's src/commit.ts and @conventional-commits/parser 0.4.1."""
+
+    CASES = [
+        ("feat!: drop a route", True),
+        ("Feat!: drop a route", True),  # any type, any case
+        ("fix(planner)!: refuse a layer", True),
+        ("feat!:", False),  # no subject: the note text is empty
+        ("feat: x\n\nBREAKING CHANGE: the ctx grows", True),
+        ("feat: x\n\nBREAKING-CHANGE: the ctx grows", True),
+        ("feat: x\n\nBREAKING CHANGE:", False),  # an empty footer value
+        ("feat!: x\n\nBREAKING CHANGE:", False),  # the empty footer overwrites the header's note
+        ("feat: x\n\nBREAKING CHANGE:\n  continued on the next line", True),
+        ("feat: x\n\nbreaking change: lower case is body text", False),
+        ("feat: x\n\nFirst paragraph.\n\nSecond paragraph.\n\nBREAKING CHANGE: y", True),
+        ("feat: x\n\nFirst paragraph.\nBREAKING CHANGE: y\nmore text", True),  # a footer-shaped body line
+        ("docs: y\n\n* feat!: z", False),  # a squash merge's commit list
+        ("docs: y\n\nfeat!: z", True),  # a footer that reads as a breaking commit
+        ("docs: y\n\nsee BREAKING-CHANGE: z", True),  # matched anywhere in the body
+        ("Merge pull request #1 from a/b\n\nBREAKING CHANGE: z", False),  # not a conventional commit at all
+        ("chore: deps\n\nfix: a\n\nBREAKING CHANGE: b", True),  # split into two commits
+        ("feat: x\r\n\r\nBREAKING CHANGE: crlf", True),
+    ]
+
+    def test_breaking(self):
+        for message, expected in self.CASES:
+            with self.subTest(message=message):
+                commits = compat.conventional_commits(message)
+                self.assertEqual(any(c["breaking"] for c in commits), expected)
+
+    def test_release_as(self):
+        self.assertEqual(compat.next_release(["chore: pin\n\nRelease-As: 3.13.0"]), ("3.13.0", []))
+        self.assertEqual(compat.next_release(["chore: pin\n\nrelease-as: 3.13.0"]), ("3.13.0", []))
+        self.assertEqual(compat.next_release(["fix!: a", "feat: b"]), (None, ["fix: a"]))
+
+
+class FailClosedTest(unittest.TestCase):
+    def test_missing_previous_wheel_fails(self):
+        def no_wheel(version, dest):
+            raise compat.subprocess.CalledProcessError(1, ["pip", "download"])
+
+        saved = compat.fetch_wheel, compat.commit_messages_since
+        compat.fetch_wheel, compat.commit_messages_since = no_wheel, lambda repo, version: []
+        self.addCleanup(setattr, compat, "fetch_wheel", saved[0])
+        self.addCleanup(setattr, compat, "commit_messages_since", saved[1])
+        with contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(compat.main(["--previous", "3.12.0", "--current", "3.12.0"]), 2)
+        self.assertIn("cannot get", err.getvalue())
+
+
+class CompareApiTest(unittest.TestCase):
+    @staticmethod
+    def api(params, members=("int32_t w", "int32_t h"), guards=()):
+        function = {"name": "arm_k", "returns": "arm_cmsis_nn_status", "guards": list(guards),
+                    "params": [{"name": n, "type": t, "direction": d} for n, t, d in params]}
+        return {"functions": {"arm_k": function}, "structs": {"cmsis_nn_tile": list(members)}}
+
+    def check(self, old, new):
+        report = compat.Report()
+        compat.compare_api(old, new, {"arm_k"}, report)
+        return sorted(f.kind for f in report.violations)
+
+    BASE = [("input_offset", "const int32_t", "in"), ("output_offset", "const int32_t", "in"),
+            ("stride", "const cmsis_nn_tile *", "in"), ("output", "int8_t *", "out")]
+
+    def test_unchanged_passes(self):
+        self.assertEqual(self.check(self.api(self.BASE), self.api(self.BASE)), [])
+
+    def test_reordered_same_typed_parameters_fail(self):
+        swapped = [self.BASE[1], self.BASE[0], *self.BASE[2:]]
+        self.assertEqual(self.check(self.api(self.BASE), self.api(swapped)), ["signature changed"])
+
+    def test_changed_types_count_direction_guards_and_structs_fail(self):
+        self.assertEqual(self.check(self.api(self.BASE), self.api(self.BASE[:-1])), ["signature changed"])
+        retyped = [("input_offset", "const int16_t", "in"), *self.BASE[1:]]
+        self.assertEqual(self.check(self.api(self.BASE), self.api(retyped)), ["signature changed"])
+        written = [*self.BASE[:2], ("stride", "const cmsis_nn_tile *", "in,out"), self.BASE[3]]
+        self.assertEqual(self.check(self.api(self.BASE), self.api(written)), ["parameter becomes written"])
+        self.assertEqual(self.check(self.api(self.BASE), self.api(self.BASE, guards=["ARM_MATH_MVEI"])),
+                         ["guards changed"])
+        self.assertEqual(self.check(self.api(self.BASE), self.api(self.BASE, members=("int32_t h", "int32_t w"))),
+                         ["struct changed"])
+        self.assertEqual(self.check(self.api(self.BASE), {"functions": {}, "structs": {}}), ["function removed"])
+
+    def test_parse_structs(self):
+        text = "/* c */ typedef struct\n{\n    int32_t w; /**< W */\n    union { int a; int b; } u;\n} cmsis_nn_x;"
+        self.assertEqual(compat.parse_structs(text), {"cmsis_nn_x": ["int32_t w", "union { int a", "int b",
+                                                                      "} u"]})
+
+    def test_real_tree_against_itself(self):
+        api = compat.read_api(REPO)
+        manifest = json.loads((REPO / compat.MANIFEST_RELPATH).read_text(encoding="utf-8"))
+        symbols = compat.planned_symbols(manifest)
+        self.assertTrue(symbols <= set(api["functions"]))
+        self.assertIn("cmsis_nn_dw_conv_params", api["structs"])
+        report = compat.Report()
+        compat.compare_api(api, api, symbols, report)
+        self.assertEqual(report.violations, [])
 
 
 class AllowlistTest(unittest.TestCase):
@@ -206,6 +319,18 @@ class CorpusTest(unittest.TestCase):
         queried = {(q["args"]["implementation"], q["args"]["buffer"]) for q in first if q["call"] == "buffer_bytes"}
         self.assertEqual(queried, {(i["id"], b["name"]) for i in self.manifest()["implementations"]
                                    for b in i["buffers"] if b["size_query"] is not None})
+
+    def test_corpus_has_output_sizes_apart_from_the_window_arithmetic(self):
+        layers = compat.depthwise_layers()
+        self.assertIn({"input_dims": [1, 3, 2, 1], "filter_dims": [1, 3, 3, 1], "output_dims": [1, 1, 2, 1],
+                       "ch_mult": 1, "stride": [1, 1], "padding": [1, 0], "dilation": [1, 1]}, layers)
+        # the 3x3 kernel's limit, (out_w - 1) * stride_w - pad_w + 1 >= in_w, on both sides
+        sides = {(dw["output_dims"][2] - 1) * dw["stride"][1] - dw["padding"][1] + 1 >= dw["input_dims"][2]
+                 for dw in layers if dw["filter_dims"][1:3] == [3, 3]}
+        self.assertEqual(sides, {False, True})
+        pools = compat.pool_layers()
+        self.assertTrue(any(p["output_dims"][2] > compat._out(p["input_dims"][2], p["kernel_hw"][1],
+                                                              p["stride"][1], p["padding"][1], 1) for p in pools))
 
     def test_ask_calls_the_planner_method_the_query_names(self):
         calls = []
