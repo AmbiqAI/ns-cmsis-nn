@@ -320,11 +320,13 @@ static ARM_NN_F32_NO_CONTRACT void arm_depthwise_direct_run_scalar_f32(const flo
             float32_t a7 = bias ? bias[c + 7] : 0.0f;
             for (int32_t ky = 0; ky < run->taps_y; ++ky)
             {
-                const float32_t *in = in_tap + c + (size_t)ky * run->in_row_step;
-                const float32_t *w = w_tap + c + (size_t)ky * run->w_row_step;
+                const float32_t *in_row = in_tap + c + (size_t)ky * run->in_row_step;
+                const float32_t *w_row = w_tap + c + (size_t)ky * run->w_row_step;
                 ARM_NN_SHORT_LOOP
                 for (int32_t kx = 0; kx < run->taps_x; ++kx)
                 {
+                    const float32_t *in = in_row + (size_t)kx * run->in_tap_step;
+                    const float32_t *w = w_row + (size_t)kx * ch;
                     a0 += in[0] * w[0];
                     a1 += in[1] * w[1];
                     a2 += in[2] * w[2];
@@ -333,8 +335,6 @@ static ARM_NN_F32_NO_CONTRACT void arm_depthwise_direct_run_scalar_f32(const flo
                     a5 += in[5] * w[5];
                     a6 += in[6] * w[6];
                     a7 += in[7] * w[7];
-                    in += run->in_tap_step;
-                    w += ch;
                 }
             }
             out_px[c] = ARM_NN_CLAMP(a0, run->act_max, run->act_min);
@@ -354,17 +354,17 @@ static ARM_NN_F32_NO_CONTRACT void arm_depthwise_direct_run_scalar_f32(const flo
             float32_t a3 = bias ? bias[c + 3] : 0.0f;
             for (int32_t ky = 0; ky < run->taps_y; ++ky)
             {
-                const float32_t *in = in_tap + c + (size_t)ky * run->in_row_step;
-                const float32_t *w = w_tap + c + (size_t)ky * run->w_row_step;
+                const float32_t *in_row = in_tap + c + (size_t)ky * run->in_row_step;
+                const float32_t *w_row = w_tap + c + (size_t)ky * run->w_row_step;
                 ARM_NN_SHORT_LOOP
                 for (int32_t kx = 0; kx < run->taps_x; ++kx)
                 {
+                    const float32_t *in = in_row + (size_t)kx * run->in_tap_step;
+                    const float32_t *w = w_row + (size_t)kx * ch;
                     a0 += in[0] * w[0];
                     a1 += in[1] * w[1];
                     a2 += in[2] * w[2];
                     a3 += in[3] * w[3];
-                    in += run->in_tap_step;
-                    w += ch;
                 }
             }
             out_px[c] = ARM_NN_CLAMP(a0, run->act_max, run->act_min);
