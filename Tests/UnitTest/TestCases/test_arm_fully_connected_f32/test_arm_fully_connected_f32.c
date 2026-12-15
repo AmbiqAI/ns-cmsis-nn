@@ -238,3 +238,34 @@ void mat_mult_nt_t_long_k_f32(void)
     mat_mult_f32_case(7, 6, 200, 0, 1, -1.0e4f, 1.0e4f);
     mat_mult_f32_case(7, 6, 201, 1, 1, -1.0e4f, 1.0e4f);
 }
+
+// Seven lhs rows by five rhs rows of one repeated dot product that cancels to 1: outputs from a 4x4 block, the 2x4
+// block, the single row and the single column must be identical, whatever the build does about fused multiply-add.
+// A Helium build is skipped: its vector loop and its scalar tail round this product differently.
+void mat_mult_nt_t_same_value_everywhere_f32(void)
+{
+#if defined(ARM_MATH_MVEF) || (defined(__ARM_FEATURE_MVE) && (__ARM_FEATURE_MVE & 2))
+    TEST_IGNORE_MESSAGE("Helium build: no scalar blocks");
+#else
+    const int32_t lhs_rows = 7;
+    const int32_t rhs_rows = 5;
+    for (int32_t r = 0; r < lhs_rows; ++r)
+    {
+        fc_x[2 * r] = -4098.0f;
+        fc_x[2 * r + 1] = 4097.0f;
+    }
+    for (int32_t c = 0; c < rhs_rows; ++c)
+    {
+        fc_w[2 * c] = 4096.0f;
+        fc_w[2 * c + 1] = 4097.0f;
+    }
+
+    TEST_ASSERT_EQUAL(
+        ARM_CMSIS_NN_SUCCESS,
+        arm_nn_mat_mult_nt_t_f32(fc_x, fc_w, NULL, mm_y, lhs_rows, rhs_rows, 2, rhs_rows, -1.0e9f, 1.0e9f));
+    for (int32_t i = 1; i < lhs_rows * rhs_rows; ++i)
+    {
+        TEST_ASSERT_TRUE(mm_y[i] == mm_y[0]);
+    }
+#endif
+}

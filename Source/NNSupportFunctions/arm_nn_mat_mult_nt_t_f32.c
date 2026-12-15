@@ -51,9 +51,15 @@
     #endif
 
     /* The register-blocked scalar kernels are for cores without Helium. A Helium core built with
-     * ARM_MATH_AUTOVECTORIZE keeps the one-row loop, which its compiler vectorizes. */
-    #if !defined(ARM_MATH_MVEF) && !(defined(__ARM_FEATURE_MVE) && (__ARM_FEATURE_MVE & 2))
+     * ARM_MATH_AUTOVECTORIZE keeps the one-row loop, which its compiler vectorizes. An Arm core without
+     * single-precision hardware has no registers to block into and also keeps the one-row loop. */
+    #if !defined(ARM_MATH_MVEF) && !(defined(__ARM_FEATURE_MVE) && (__ARM_FEATURE_MVE & 2)) &&                         \
+        (!defined(__arm__) || (defined(__ARM_FP) && (__ARM_FP & 0x4)))
         #define ARM_NN_MAT_MULT_NT_T_F32_SCALAR_BLOCKS
+        /* The one-row loop rounds like the blocks, so an output's value does not depend on its position. */
+        #define ARM_NN_MAT_MULT_NT_T_F32_ATTR ARM_NN_F32_NO_CONTRACT
+    #else
+        #define ARM_NN_MAT_MULT_NT_T_F32_ATTR
     #endif
 
     #if defined(ARM_NN_MAT_MULT_NT_T_F32_SCALAR_BLOCKS)
@@ -205,12 +211,60 @@ __STATIC_FORCEINLINE void mat_mult_nt_t_f32_store_4(float32_t *dst,
         dst[j] = ARM_NN_CLAMP(b + acc[j], activation_max, activation_min);
     }
 }
+
+/* Writes the first blocked_cols columns of as many leading rows as the 4x4 and 2x4 blocks cover, and returns that
+ * row count. Out of line so that a call too small for a block does not pay for the blocks' stack and registers. */
+__attribute__((noinline)) static ARM_NN_F32_NO_CONTRACT int32_t mat_mult_nt_t_f32_blocks(const float32_t *lhs,
+                                                                                         const float32_t *rhs,
+                                                                                         const float32_t *bias,
+                                                                                         float32_t *dst,
+                                                                                         int32_t lhs_rows,
+                                                                                         int32_t blocked_cols,
+                                                                                         int32_t rhs_cols,
+                                                                                         int32_t row_address_offset,
+                                                                                         float32_t activation_min,
+                                                                                         float32_t activation_max)
+{
+    int32_t blocked_rows = 0;
+    for (; blocked_rows + 4 <= lhs_rows; blocked_rows += 4)
+    {
+        const float32_t *lhs_block = lhs + (size_t)blocked_rows * rhs_cols;
+        float32_t *dst_block = dst + (size_t)blocked_rows * row_address_offset;
+        for (int32_t c = 0; c < blocked_cols; c += 4)
+        {
+            const float32_t *bias_c = bias ? bias + c : NULL;
+            float32_t acc[16];
+            mat_mult_nt_t_f32_4x4(lhs_block, rhs + (size_t)c * rhs_cols, rhs_cols, acc);
+            for (int32_t i = 0; i < 4; ++i)
+            {
+                float32_t *dst_c = dst_block + (size_t)i * row_address_offset + c;
+                mat_mult_nt_t_f32_store_4(dst_c, acc + 4 * i, bias_c, activation_min, activation_max);
+            }
+        }
+    }
+    if (blocked_rows + 2 <= lhs_rows)
+    {
+        const float32_t *lhs_block = lhs + (size_t)blocked_rows * rhs_cols;
+        float32_t *dst_block = dst + (size_t)blocked_rows * row_address_offset;
+        for (int32_t c = 0; c < blocked_cols; c += 4)
+        {
+            const float32_t *bias_c = bias ? bias + c : NULL;
+            float32_t acc[8];
+            mat_mult_nt_t_f32_2x4(lhs_block, rhs + (size_t)c * rhs_cols, rhs_cols, acc);
+            mat_mult_nt_t_f32_store_4(dst_block + c, acc, bias_c, activation_min, activation_max);
+            mat_mult_nt_t_f32_store_4(
+                dst_block + row_address_offset + c, acc + 4, bias_c, activation_min, activation_max);
+        }
+        blocked_rows += 2;
+    }
+    return blocked_rows;
+}
     #endif
 
     #if !defined(ARM_MATH_MVEF) || defined(ARM_MATH_AUTOVECTORIZE)
-__STATIC_INLINE float32_t dot_nt_t_f32_scalar(const float32_t *__RESTRICT lhs_row,
-                                              const float32_t *__RESTRICT rhs_row,
-                                              int32_t len)
+__STATIC_INLINE ARM_NN_MAT_MULT_NT_T_F32_ATTR float32_t dot_nt_t_f32_scalar(const float32_t *__RESTRICT lhs_row,
+                                                                            const float32_t *__RESTRICT rhs_row,
+                                                                            int32_t len)
 {
     float32_t acc = 0.0f;
     for (int32_t i = 0; i < len; ++i)
@@ -298,16 +352,16 @@ __attribute__((noinline)) static void mat_mult_nt_t_f32_contig_rows(const float3
     #endif
 
 /* Refer header file for details. */
-arm_cmsis_nn_status arm_nn_mat_mult_nt_t_f32(const float32_t *__RESTRICT lhs,
-                                             const float32_t *__RESTRICT rhs,
-                                             const float32_t *__RESTRICT bias,
-                                             float32_t *__RESTRICT dst,
-                                             int32_t lhs_rows,
-                                             int32_t rhs_rows,
-                                             int32_t rhs_cols,
-                                             int32_t row_address_offset,
-                                             float32_t activation_min,
-                                             float32_t activation_max)
+ARM_NN_MAT_MULT_NT_T_F32_ATTR arm_cmsis_nn_status arm_nn_mat_mult_nt_t_f32(const float32_t *__RESTRICT lhs,
+                                                                           const float32_t *__RESTRICT rhs,
+                                                                           const float32_t *__RESTRICT bias,
+                                                                           float32_t *__RESTRICT dst,
+                                                                           int32_t lhs_rows,
+                                                                           int32_t rhs_rows,
+                                                                           int32_t rhs_cols,
+                                                                           int32_t row_address_offset,
+                                                                           float32_t activation_min,
+                                                                           float32_t activation_max)
 {
     if (!lhs || !rhs || !dst || lhs_rows <= 0 || rhs_rows <= 0 || rhs_cols <= 0 || row_address_offset <= 0)
     {
@@ -327,36 +381,10 @@ arm_cmsis_nn_status arm_nn_mat_mult_nt_t_f32(const float32_t *__RESTRICT lhs,
      * every other element one at a time. */
     const int32_t blocked_cols = rhs_rows & ~3;
     int32_t blocked_rows = 0;
-    for (; blocked_rows + 4 <= lhs_rows; blocked_rows += 4)
+    if (lhs_rows >= 2 && blocked_cols > 0)
     {
-        const float32_t *lhs_block = lhs + (size_t)blocked_rows * rhs_cols;
-        float32_t *dst_block = dst + (size_t)blocked_rows * row_address_offset;
-        for (int32_t c = 0; c < blocked_cols; c += 4)
-        {
-            const float32_t *bias_c = bias ? bias + c : NULL;
-            float32_t acc[16];
-            mat_mult_nt_t_f32_4x4(lhs_block, rhs + (size_t)c * rhs_cols, rhs_cols, acc);
-            for (int32_t i = 0; i < 4; ++i)
-            {
-                float32_t *dst_c = dst_block + (size_t)i * row_address_offset + c;
-                mat_mult_nt_t_f32_store_4(dst_c, acc + 4 * i, bias_c, activation_min, activation_max);
-            }
-        }
-    }
-    if (blocked_rows + 2 <= lhs_rows)
-    {
-        const float32_t *lhs_block = lhs + (size_t)blocked_rows * rhs_cols;
-        float32_t *dst_block = dst + (size_t)blocked_rows * row_address_offset;
-        for (int32_t c = 0; c < blocked_cols; c += 4)
-        {
-            const float32_t *bias_c = bias ? bias + c : NULL;
-            float32_t acc[8];
-            mat_mult_nt_t_f32_2x4(lhs_block, rhs + (size_t)c * rhs_cols, rhs_cols, acc);
-            mat_mult_nt_t_f32_store_4(dst_block + c, acc, bias_c, activation_min, activation_max);
-            mat_mult_nt_t_f32_store_4(
-                dst_block + row_address_offset + c, acc + 4, bias_c, activation_min, activation_max);
-        }
-        blocked_rows += 2;
+        blocked_rows = mat_mult_nt_t_f32_blocks(
+            lhs, rhs, bias, dst, lhs_rows, blocked_cols, rhs_cols, row_address_offset, activation_min, activation_max);
     }
     #endif
 

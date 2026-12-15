@@ -44,3 +44,5 @@ void test_mat_mult_nt_t_row_col_sweep_f32(void) { mat_mult_nt_t_row_col_sweep_f3
 void test_mat_mult_nt_t_clamped_f32(void) { mat_mult_nt_t_clamped_f32(); }
 
 void test_mat_mult_nt_t_long_k_f32(void) { mat_mult_nt_t_long_k_f32(); }
+
+void test_mat_mult_nt_t_same_value_everywhere_f32(void) { mat_mult_nt_t_same_value_everywhere_f32(); }
