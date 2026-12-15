@@ -48,11 +48,6 @@ void test_depthwise_kernel_3x3_arm_depthwise_conv_3x3_s8(void) { depthwise_kerne
 
 void test_depthwise_kernel_3x3_arm_depthwise_conv_3x3_1_s8(void) { depthwise_kernel_3x3_arm_depthwise_conv_3x3_1_s8(); }
 
-void test_depthwise_kernel_3x3_output_past_input_arm_depthwise_conv_3x3_s8(void)
-{
-    depthwise_kernel_3x3_output_past_input_arm_depthwise_conv_3x3_s8();
-}
-
 void test_depthwise_kernel_3x3_arm_depthwise_conv_3x3_null_bias_s8(void)
 {
     depthwise_kernel_3x3_null_bias_arm_depthwise_conv_3x3_null_bias_s8();
@@ -63,3 +58,14 @@ void test_stride2pad1_arm_depthwise_conv_3x3_s8(void) { stride2pad1_arm_depthwis
 void test_buffer_size_mve_arm_depthwise_conv_3x3_s8(void) { buffer_size_mve_arm_depthwise_conv_3x3_s8(); }
 
 void test_buffer_size_dsp_arm_depthwise_conv_3x3_s8(void) { buffer_size_dsp_arm_depthwise_conv_3x3_s8(); }
+
+void test_output_past_input_arm_depthwise_conv_3x3_s8(void) { output_past_input_arm_depthwise_conv_3x3_s8(); }
+
+void test_fully_vertically_padded_arm_depthwise_conv_3x3_s8(void)
+{
+    fully_vertically_padded_arm_depthwise_conv_3x3_s8();
+}
+
+void test_two_column_example_arm_depthwise_conv_3x3_s8(void) { two_column_example_arm_depthwise_conv_3x3_s8(); }
+
+void test_same_valid_sweep_arm_depthwise_conv_3x3_s8(void) { same_valid_sweep_arm_depthwise_conv_3x3_s8(); }

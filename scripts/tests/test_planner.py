@@ -1044,31 +1044,45 @@ def test_3x3_entry_holds_the_wrapper_routes_conditions(libs, isa, layer, status)
         assert plan.kernel == b"arm_depthwise_conv_3x3_s8" and plan.ctx_bytes == 0
 
 
-# Output geometry. Every depthwise kernel but arm_depthwise_conv_3x3_s8() counts a tap outside the input as padding, as
-# the reference does, so an output H or W that does not follow from the input still plans. The 3x3 kernel reads every
-# output column's centre tap unchecked: its entry plan and the wrapper's conv_3x3 route (not MVE) refuse a layer whose
-# last centre tap, (output W - 1) * stride.w - padding.w + 1, lies at or past input W.
+# Output geometry. Every depthwise kernel counts a tap outside the input as padding, as the reference does, so an output
+# H or W that does not follow from the input plans as before. The cases include outputs whose last column's centre tap
+# lies past the input, which arm_depthwise_conv_3x3_s8() now bounds-checks.
 @pytest.mark.parametrize("isa", [SCALAR, DSP, MVE])
-@pytest.mark.parametrize("w, stride_w, pad_w, out_w, status", [
-    (3, 1, 1, 3, OK),        # SAME
-    (3, 1, 1, 4, E_SHAPE),   # last centre tap at 3
-    (3, 1, 0, 1, OK),        # VALID
-    (3, 1, 0, 2, OK),        # one more column than VALID: its right tap is checked, its centre tap at 2 is inside
-    (3, 1, 0, 3, E_SHAPE),
-    (6, 2, 0, 3, OK),        # SAME with stride 2: padding 0 on the left and 1 on the right
-    (6, 2, 0, 4, E_SHAPE),
-    (7, 2, 1, 4, OK),        # SAME with stride 2 and padding 1 on both sides
-    (7, 2, 1, 5, E_SHAPE),
+@pytest.mark.parametrize("w, stride_w, pad_w, out_w", [
+    (3, 1, 1, 3),   # SAME
+    (3, 1, 1, 4),   # last centre tap at 3
+    (3, 1, 0, 1),   # VALID
+    (3, 1, 0, 2),
+    (3, 1, 0, 3),
+    (6, 2, 0, 3),   # SAME with stride 2: padding 0 on the left and 1 on the right
+    (6, 2, 0, 4),
+    (7, 2, 1, 4),   # SAME with stride 2 and padding 1 on both sides
+    (7, 2, 1, 5),
+    (2, 1, 0, 6),   # columns wholly past the input
 ])
-def test_3x3_plans_refuse_an_output_past_the_input(libs, isa, w, stride_w, pad_w, out_w, status):
+def test_3x3_plans_take_an_output_past_the_input(libs, isa, w, stride_w, pad_w, out_w):
     params, i, f, o = dw_layer(c=8, h=6, w=w, stride=(stride_w, 1), pad=(pad_w, 1))
     o.w = out_w
-    assert plan_dw_entry(libs[GCC], target(isa), "depthwise_conv_3x3_s8", params, i, f, o)[0] == status
+    got, plan = plan_dw_entry(libs[GCC], target(isa), "depthwise_conv_3x3_s8", params, i, f, o)
+    assert got == OK and plan.kernel == b"arm_depthwise_conv_3x3_s8" and plan.ctx_bytes == 0
     got, plan = plan_dw(libs[GCC], target(isa), params, i, f, o)
-    if isa == MVE:
-        assert got == OK and plan.route == OPT  # MVE has no conv_3x3 route
-    else:
-        assert got == status and (got != OK or plan.route == DW3X3)
+    assert got == OK and plan.route == (OPT if isa == MVE else DW3X3)  # MVE has no conv_3x3 route
+
+
+# Input [1, 3, 2, 1], output [1, 1, 2, 1], padding w 0 and h 1: the second column's centre tap lies past the input.
+# Also output rows that start below the input. Both plan as before, on the entry and the wrapper.
+@pytest.mark.parametrize("isa", [SCALAR, DSP, MVE])
+@pytest.mark.parametrize("layer, oh, ow, stride_h", [
+    (dict(c=1, h=3, w=2, pad=(0, 1)), 1, 2, 1),
+    (dict(c=5, h=1, w=4), 3, 2, 3),
+])
+def test_3x3_plans_take_windows_the_kernel_clips(libs, isa, layer, oh, ow, stride_h):
+    params, i, f, o = dw_layer(**layer)
+    o.h, o.w = oh, ow
+    params.stride.h = stride_h
+    assert plan_dw_entry(libs[GCC], target(isa), "depthwise_conv_3x3_s8", params, i, f, o)[0] == OK
+    got, plan = plan_dw(libs[GCC], target(isa), params, i, f, o)
+    assert got == OK and plan.route == (OPT if isa == MVE else DW3X3)
 
 
 def same_layer(c, h, w, k, stride=(1, 1), dilation=(1, 1)):

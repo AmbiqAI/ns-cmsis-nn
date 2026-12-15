@@ -2578,7 +2578,6 @@ int32_t arm_depthwise_conv_fast_s16_get_buffer_size(const cmsis_nn_dims *input_d
  * @return     The function returns one of the following
  *                <code>ARM_CMSIS_NN_ARG_ERROR</code> - Unsupported dimension of tensors
  *                                                    - Unsupported pad size along the x axis
- *                                                    - An output column whose centre tap lies past the input
  *                <code>ARM_CMSIS_NN_SUCCESS</code> - Successful operation
  *
  * @details
@@ -2587,8 +2586,7 @@ int32_t arm_depthwise_conv_fast_s16_get_buffer_size(const cmsis_nn_dims *input_d
  *      -# Number of input channel equals number of output channels
  *      -# Filter height and width equals 3
  *      -# Padding along x is either 0 or 1.
- *      -# (output W - 1) * stride.w - padding.w + 1 < input W, so the last output column's centre tap lies inside
- *         the input row (arm_nn_dw_3x3_s8_centre_tap_invalid()). TFLite SAME and VALID padding always satisfy it.
+ *   - Output H and W need not follow from the input geometry: a tap outside the input counts as padding.
  *
  */
 arm_cmsis_nn_status arm_depthwise_conv_3x3_s8(const cmsis_nn_context *ctx,

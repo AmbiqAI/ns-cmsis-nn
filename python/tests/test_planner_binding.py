@@ -255,21 +255,14 @@ def test_layer_refusals(planner, change, status):
     assert refused.value.status == status
 
 
-def test_3x3_output_past_the_input_is_refused(planner):
-    """arm_depthwise_conv_3x3_s8() reads every output column's centre tap: one column too many is a shape refusal on
-    the 3x3 entry and the conv_3x3 route; MVE routes the layer to the opt kernel, which clips its windows."""
-    same = dict(input_dims=(1, 6, 6, 8), filter_dims=(1, 3, 3, 8), output_dims=(1, 3, 3, 8), ch_mult=1, stride=(2, 2))
-    wide = dict(same, output_dims=(1, 3, 4, 8))
-    plan = planner.depthwise_conv_s8_entry(Target("dsp"), "depthwise_conv_3x3_s8", **same)
+def test_3x3_output_past_the_input_plans(planner):
+    """An output wider than the input geometry gives still plans on the 3x3 entry and the conv_3x3 route, as it did
+    before arm_depthwise_conv_3x3_s8() bounds-checked its horizontal taps; MVE routes it to the opt kernel."""
+    wide = dict(input_dims=(1, 6, 6, 8), filter_dims=(1, 3, 3, 8), output_dims=(1, 3, 4, 8), ch_mult=1, stride=(2, 2))
+    plan = planner.depthwise_conv_s8_entry(Target("dsp"), "depthwise_conv_3x3_s8", **wide)
     assert plan.kernel == "arm_depthwise_conv_3x3_s8"
-    assert planner.depthwise_conv_wrapper_s8(Target("dsp"), **same).route == "dw_wrapper_s8:conv_3x3"
-    for call in (lambda: planner.depthwise_conv_s8_entry(Target("dsp"), "depthwise_conv_3x3_s8", **wide),
-                 lambda: planner.depthwise_conv_wrapper_s8(Target("scalar"), **wide)):
-        with pytest.raises(PlanRefused) as refused:
-            call()
-        assert refused.value.status == "shape"
+    assert planner.depthwise_conv_wrapper_s8(Target("scalar"), **wide).route == "dw_wrapper_s8:conv_3x3"
     assert planner.depthwise_conv_wrapper_s8(Target("mve"), **wide).route == "dw_wrapper_s8:opt"
-    assert planner.depthwise_conv_s8_opt(Target("dsp"), ctx_size=0, **wide).route == "dw_opt_s8:channelwise"
 
 
 @pytest.mark.parametrize("dims", [(1, 8, 8), (1, 8, 8, 16, 1), (1, 8, 8, 2**31), (1, 8, 8, 1.5), (1, 8, 8, True)])
