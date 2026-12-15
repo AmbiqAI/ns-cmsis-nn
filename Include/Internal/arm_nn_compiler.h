@@ -161,6 +161,18 @@ static inline unsigned clz_u32(unsigned long mask)
 #endif
 
 /**
+ * @brief Function attribute that turns off floating-point contraction (fused multiply-add) for one function.
+ *
+ * GCC has no source pragma for this and contracts under -ffast-math. Other compilers get an empty macro and keep
+ * their command-line setting.
+ */
+#if defined(__GNUC__) && !defined(__clang__) && !defined(__ICCARM__)
+    #define ARM_NN_F32_NO_CONTRACT __attribute__((optimize("fp-contract=off")))
+#else
+    #define ARM_NN_F32_NO_CONTRACT
+#endif
+
+/**
  *
  * @brief Compiler specific diagnostic adjustment / fixes if applicable
  *
