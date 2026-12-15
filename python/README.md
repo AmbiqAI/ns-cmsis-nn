@@ -17,31 +17,15 @@ neither keeps its own port of the library's dispatch, sizing or weight preparati
   `pack_fully_connected_per_channel_packed_s8` run the library's own preparation code.
 - `open_planner(root, toolchain)`: all three, bound together. Without `root` it is the release the installed wheel
   carries (`bundled_root()`), with the planner prebuilt: no checkout, no git URL and no host compiler.
-- `probe_compiler(root, cc, flags)`: the `BuildTarget` (planner `Target`, toolchain, manifest feature tokens, library
-  stamp) that a cross compiler with the firmware's exact flags builds, read by preprocessing
-  `Include/arm_nn_build_target.h` instead of from a CPU table. `unmet(implementation, build.features)` lists the
-  `requires` tokens that build lacks; `Planner.check_build(build)` refuses a build for another toolchain.
+- `unmet(implementation, features)`: the `requires` tokens of an implementation and of its route that a build with
+  `features` (manifest feature tokens) lacks.
 - `render_requirements(implementations)`: the C block for generated code that calls those implementations. It
-  includes `arm_nn_build_target.h` and, for each `requires` token of each implementation and of its route, tests the
-  token's `ARM_NN_BUILD_HAS_*` macro, so a build that lacks one stops with an `#error` naming the implementation and
-  the token. It pins no ISA or toolchain, so portable source can carry it to every build that meets the tokens.
-  A generator that does plan for one exact build can also pin it with `arm_nn_build_target_check.h`. Define the
-  plan's `ARM_NN_EXPECT_*` values and include the header, so a compiler that builds anything else stops with an
-  `#error` per difference, and call `ARM_NN_LIBRARY_STAMP()` once from code that is linked, such as the model's init,
-  so linking against a library archive of another build fails with an undefined reference to the planned stamp.
-  Without that call the link check does nothing. For an M55 plan with gcc:
+  includes `Include/arm_nn_build_target.h` and, for each `requires` token of each implementation and of its route,
+  tests the token's `ARM_NN_BUILD_HAS_*` macro, so a build that lacks one stops with an `#error` naming the
+  implementation and the token. It pins no ISA or toolchain, so portable source can carry it to every build that
+  meets the tokens.
 
-  ```c
-  #define ARM_NN_EXPECT_ISA ARM_NN_ISA_MVE
-  #define ARM_NN_EXPECT_AUTOVECTORIZE 0
-  #define ARM_NN_EXPECT_SINGLE_ROUNDING 0
-  #define ARM_NN_EXPECT_TOOLCHAIN ARM_NN_TOOLCHAIN_ID_GCC
-  #include "arm_nn_build_target_check.h"
-
-  int model_init(void) { return ARM_NN_LIBRARY_STAMP() == 1 ? 0 : -1; }
-  ```
-
-Every inconsistency raises (`ContractError`, `PlannerError`, `PlanRefused`, `BuildTargetError`); nothing falls back
+Every inconsistency raises (`ContractError`, `PlannerError`, `PlanRefused`); nothing falls back
 to a default.
 
 A release wheel's version is the ns-cmsis-nn release (the manifest's `library_version`); any other build is
@@ -67,19 +51,15 @@ pip install "ns-cmsis-nn-contracts @ git+https://github.com/AmbiqAI/ns-cmsis-nn@
 wheels with cibuildwheel).
 
 ```python
-from ns_cmsis_nn_contracts import Target, bundled_root, open_planner, probe_compiler, render_requirements, unmet
+from ns_cmsis_nn_contracts import Target, open_planner, render_requirements, unmet
 
 planner = open_planner()  # the wheel's release; open_planner(cmsis_nn_root, "gcc") plans from a checkout
-cmsis_nn_root = bundled_root()  # the release headers the probe reads
 plan = planner.depthwise_conv_wrapper_s8(Target("mve"), input_dims=(1, 8, 8, 16), filter_dims=(1, 3, 3, 16),
                                          output_dims=(1, 8, 8, 16), ch_mult=1, padding=(1, 1))
 plan.implementation.id, plan.ctx_bytes
 
-build = probe_compiler(cmsis_nn_root, "arm-none-eabi-gcc", ["-mcpu=cortex-m55", "-mfloat-abi=hard", "-Ofast"])
-target = planner.check_build(build)  # Target("mve"): plan with it, never with a stated one
-picked = planner.implementations.require("depthwise_conv_s8_opt_3x3")
-assert not unmet(picked, build.features)
-model_c_prelude = render_requirements([picked])
+assert not unmet(plan.implementation, {"mvei", "dsp", "mvef", "mve_f16"})  # an M55 build's features
+model_c_prelude = render_requirements([plan.implementation])  # stops a firmware build that lacks one
 ```
 
 Tests: `python -m pytest python/tests` (needs a host C compiler; `tests/test_installed_wheel.py` runs against an
