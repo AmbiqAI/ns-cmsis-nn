@@ -1044,6 +1044,101 @@ def test_3x3_entry_holds_the_wrapper_routes_conditions(libs, isa, layer, status)
         assert plan.kernel == b"arm_depthwise_conv_3x3_s8" and plan.ctx_bytes == 0
 
 
+# Output geometry. Every depthwise kernel but arm_depthwise_conv_3x3_s8() counts a tap outside the input as padding, as
+# the reference does, so an output H or W that does not follow from the input still plans. The 3x3 kernel reads every
+# output column's centre tap unchecked: its entry plan and the wrapper's conv_3x3 route (not MVE) refuse a layer whose
+# last centre tap, (output W - 1) * stride.w - padding.w + 1, lies at or past input W.
+@pytest.mark.parametrize("isa", [SCALAR, DSP, MVE])
+@pytest.mark.parametrize("w, stride_w, pad_w, out_w, status", [
+    (3, 1, 1, 3, OK),        # SAME
+    (3, 1, 1, 4, E_SHAPE),   # last centre tap at 3
+    (3, 1, 0, 1, OK),        # VALID
+    (3, 1, 0, 2, OK),        # one more column than VALID: its right tap is checked, its centre tap at 2 is inside
+    (3, 1, 0, 3, E_SHAPE),
+    (6, 2, 0, 3, OK),        # SAME with stride 2: padding 0 on the left and 1 on the right
+    (6, 2, 0, 4, E_SHAPE),
+    (7, 2, 1, 4, OK),        # SAME with stride 2 and padding 1 on both sides
+    (7, 2, 1, 5, E_SHAPE),
+])
+def test_3x3_plans_refuse_an_output_past_the_input(libs, isa, w, stride_w, pad_w, out_w, status):
+    params, i, f, o = dw_layer(c=8, h=6, w=w, stride=(stride_w, 1), pad=(pad_w, 1))
+    o.w = out_w
+    assert plan_dw_entry(libs[GCC], target(isa), "depthwise_conv_3x3_s8", params, i, f, o)[0] == status
+    got, plan = plan_dw(libs[GCC], target(isa), params, i, f, o)
+    if isa == MVE:
+        assert got == OK and plan.route == OPT  # MVE has no conv_3x3 route
+    else:
+        assert got == status and (got != OK or plan.route == DW3X3)
+
+
+def same_layer(c, h, w, k, stride=(1, 1), dilation=(1, 1)):
+    """A TFLite SAME layer: output ceil(in / stride), the total padding split with the extra row or column at the end,
+    of which CMSIS-NN takes only the top and left parts. stride and dilation are (w, h); k is (h, w)."""
+    def axis(size, kernel, s, d):
+        out = -(-size // s)
+        return out, max(0, (out - 1) * s + (kernel - 1) * d + 1 - size) // 2
+    oh, ph = axis(h, k[0], stride[1], dilation[1])
+    ow, pw = axis(w, k[1], stride[0], dilation[0])
+    params = dw_params(1, stride, (pw, ph), dilation)
+    return params, dims(1, h, w, c), dims(1, k[0], k[1], c), dims(1, oh, ow, c)
+
+
+# No TFLite SAME or VALID 3x3 layer the conv_3x3 route takes is refused, whatever its size and stride.
+@pytest.mark.parametrize("stride", [1, 2, 3])
+def test_3x3_plans_take_every_same_and_valid_layer(libs, stride):
+    lib = libs[GCC]
+    for size in range(1, 18):
+        layers = [same_layer(8, size, size, (3, 3), (stride, stride))]
+        if size >= 3:
+            layers.append(dw_layer(c=8, h=size, w=size, stride=(stride, stride)))
+        for params, i, f, o in layers:
+            for isa in (SCALAR, DSP):
+                got, plan = plan_dw(lib, target(isa), params, i, f, o)
+                assert got == OK and plan.route == DW3X3, (size, stride, isa)
+            assert plan_dw_entry(lib, target(), "depthwise_conv_3x3_s8", params, i, f, o)[0] == OK, (size, stride)
+
+
+# SAME padding with a larger bottom or right pad, with and without dilation, plans on every route and entry that takes
+# the layer.
+@pytest.mark.parametrize("isa, autovectorize", [(SCALAR, 0), (DSP, 0), (MVE, 0), (MVE, 1)])
+@pytest.mark.parametrize("layer", [
+    dict(c=8, h=6, w=6, k=(3, 3), stride=(2, 2)),                    # padding 0 top and left, 1 bottom and right
+    dict(c=8, h=8, w=8, k=(4, 4)),                                   # padding 1 top and left, 2 bottom and right
+    dict(c=8, h=7, w=9, k=(5, 5), stride=(2, 2)),
+    dict(c=8, h=1, w=40, k=(1, 6), dilation=(3, 1)),                 # 1-D dilation: padding 7 left, 8 right
+    dict(c=8, h=9, w=9, k=(3, 3), dilation=(2, 2)),
+    dict(c=8, h=10, w=10, k=(2, 2), stride=(3, 3), dilation=(2, 2)),
+])
+def test_depthwise_plans_take_same_padding_with_a_larger_end_pad(libs, isa, autovectorize, layer):
+    lib, tgt = libs[GCC], target(isa, autovectorize)
+    params, i, f, o = same_layer(**layer)
+    got, plan = plan_dw(lib, tgt, params, i, f, o)
+    assert got == OK
+    assert plan_dw_entry(lib, tgt, "depthwise_conv_s8", params, i, f, o)[0] == OK
+    assert plan_dw_opt(lib, tgt, params, i, f, o, 0)[0] == (OK if params.dilation.h == 1 else E_SHAPE)
+
+
+# Outputs larger or smaller than the input geometry gives, whose windows the kernels clip to the input, still plan:
+# the generic, channelwise and planar kernels compute them as the reference does.
+@pytest.mark.parametrize("isa, autovectorize", [(SCALAR, 0), (DSP, 0), (MVE, 0), (MVE, 1)])
+@pytest.mark.parametrize("layer, oh, ow", [
+    (dict(c=8, h=9, w=9, k=(5, 5)), 9, 12),                          # VALID gives 5 x 5
+    (dict(c=8, h=9, w=9, k=(5, 5)), 2, 1),
+    (dict(c=8, h=1, w=40, k=(1, 6), dilation=(3, 1)), 1, 40),        # VALID gives 25
+    (dict(c=8, h=9, w=9, k=(3, 3), dilation=(2, 2)), 12, 12),        # VALID gives 5 x 5
+    (dict(c=4, ch_mult=2, h=6, w=6, k=(3, 3), pad=(1, 1)), 8, 8),     # SAME gives 6 x 6
+])
+def test_depthwise_plans_take_an_output_the_kernels_clip(libs, isa, autovectorize, layer, oh, ow):
+    lib, tgt = libs[GCC], target(isa, autovectorize)
+    params, i, f, o = dw_layer(**layer)
+    o.h, o.w = oh, ow
+    got, plan = plan_dw(lib, tgt, params, i, f, o)
+    assert got == OK and plan.route != DW3X3
+    assert plan_dw_entry(lib, tgt, "depthwise_conv_s8", params, i, f, o)[0] == OK
+    if params.ch_mult == 1 and params.dilation.h == 1:
+        assert plan_dw_opt(lib, tgt, params, i, f, o, 0)[0] == OK
+
+
 def test_depthwise_entry_refusals(libs):
     lib = libs[GCC]
     params, i, f, o = dw_layer(**PLANAR_3X3)

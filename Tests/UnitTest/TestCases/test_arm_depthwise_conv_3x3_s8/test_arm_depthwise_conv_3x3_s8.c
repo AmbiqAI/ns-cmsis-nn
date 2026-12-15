@@ -276,6 +276,66 @@ void depthwise_kernel_3x3_arm_depthwise_conv_3x3_1_s8(void)
     TEST_ASSERT_EQUAL(expected_wrapper, result);
 }
 
+// One output column more than the layer has puts the last centre tap, (3 - 1) * 2 - 0 + 1 = 5, past input W 4
+void depthwise_kernel_3x3_output_past_input_arm_depthwise_conv_3x3_s8(void)
+{
+    int8_t output[DEPTHWISE_KERNEL_3X3_DST_SIZE + DEPTHWISE_KERNEL_3X3_OUTPUT_H * DEPTHWISE_KERNEL_3X3_OUT_CH] = {0};
+
+    cmsis_nn_context ctx = {NULL, 0};
+    cmsis_nn_per_channel_quant_params quant_params = {(int32_t *)depthwise_kernel_3x3_output_mult,
+                                                      (int32_t *)depthwise_kernel_3x3_output_shift};
+    cmsis_nn_dims input_dims = {DEPTHWISE_KERNEL_3X3_INPUT_BATCHES,
+                                DEPTHWISE_KERNEL_3X3_INPUT_H,
+                                DEPTHWISE_KERNEL_3X3_INPUT_W,
+                                DEPTHWISE_KERNEL_3X3_IN_CH};
+    cmsis_nn_dims filter_dims = {
+        1, DEPTHWISE_KERNEL_3X3_FILTER_Y, DEPTHWISE_KERNEL_3X3_FILTER_X, DEPTHWISE_KERNEL_3X3_OUT_CH};
+    cmsis_nn_dims bias_dims = {};
+    cmsis_nn_dims output_dims = {
+        1, DEPTHWISE_KERNEL_3X3_OUTPUT_H, DEPTHWISE_KERNEL_3X3_OUTPUT_W, DEPTHWISE_KERNEL_3X3_OUT_CH};
+
+    cmsis_nn_dw_conv_params dw_conv_params;
+    dw_conv_params.padding.w = DEPTHWISE_KERNEL_3X3_PAD_X;
+    dw_conv_params.padding.h = DEPTHWISE_KERNEL_3X3_PAD_Y;
+    dw_conv_params.stride.w = DEPTHWISE_KERNEL_3X3_STRIDE_X;
+    dw_conv_params.stride.h = DEPTHWISE_KERNEL_3X3_STRIDE_Y;
+    dw_conv_params.dilation.w = DEPTHWISE_KERNEL_3X3_DILATION_X;
+    dw_conv_params.dilation.h = DEPTHWISE_KERNEL_3X3_DILATION_Y;
+    dw_conv_params.ch_mult = DEPTHWISE_KERNEL_3X3_CH_MULT;
+    dw_conv_params.input_offset = DEPTHWISE_KERNEL_3X3_INPUT_OFFSET;
+    dw_conv_params.output_offset = DEPTHWISE_KERNEL_3X3_OUTPUT_OFFSET;
+    dw_conv_params.activation.min = DEPTHWISE_KERNEL_3X3_OUT_ACTIVATION_MIN;
+    dw_conv_params.activation.max = DEPTHWISE_KERNEL_3X3_OUT_ACTIVATION_MAX;
+
+    // The layer's own output width (SAME padding, 1 on the right only) passes; one more column is rejected.
+    arm_cmsis_nn_status result = arm_depthwise_conv_3x3_s8(&ctx,
+                                                           &dw_conv_params,
+                                                           &quant_params,
+                                                           &input_dims,
+                                                           depthwise_kernel_3x3_input,
+                                                           &filter_dims,
+                                                           depthwise_kernel_3x3_weights,
+                                                           &bias_dims,
+                                                           depthwise_kernel_3x3_biases,
+                                                           &output_dims,
+                                                           output);
+    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_SUCCESS, result);
+
+    output_dims.w = DEPTHWISE_KERNEL_3X3_OUTPUT_W + 1;
+    result = arm_depthwise_conv_3x3_s8(&ctx,
+                                       &dw_conv_params,
+                                       &quant_params,
+                                       &input_dims,
+                                       depthwise_kernel_3x3_input,
+                                       &filter_dims,
+                                       depthwise_kernel_3x3_weights,
+                                       &bias_dims,
+                                       depthwise_kernel_3x3_biases,
+                                       &output_dims,
+                                       output);
+    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_ARG_ERROR, result);
+}
+
 void depthwise_kernel_3x3_null_bias_arm_depthwise_conv_3x3_null_bias_s8(void)
 {
     const arm_cmsis_nn_status expected = ARM_CMSIS_NN_SUCCESS;

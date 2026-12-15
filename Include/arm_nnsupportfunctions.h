@@ -1798,6 +1798,20 @@ __STATIC_FORCEINLINE int32_t arm_nn_dw_opt_s8_mve_taps_invalid(const cmsis_nn_di
 }
 
 /**
+ * @brief Whether arm_depthwise_conv_3x3_s8() reads past the input: (output W - 1) * stride.w - padding.w + 1 >= input W
+ * @param[in]      dw_conv_params  Depthwise convolution parameters
+ * @param[in]      input_dims      Input tensor dimensions. Format: [N, H, W, C_IN]
+ * @param[in]      output_dims     Output tensor dimensions. Format: [N, H, W, C_OUT]
+ * @return         1 when the last output column's centre tap, read unchecked, lies past the input row, else 0.
+ */
+__STATIC_FORCEINLINE int32_t arm_nn_dw_3x3_s8_centre_tap_invalid(const cmsis_nn_dw_conv_params *dw_conv_params,
+                                                                 const cmsis_nn_dims *input_dims,
+                                                                 const cmsis_nn_dims *output_dims)
+{
+    return ((int64_t)output_dims->w - 1) * dw_conv_params->stride.w - dw_conv_params->padding.w + 1 >= input_dims->w;
+}
+
+/**
  * @brief Whether the int32_t index arithmetic of the s16 depthwise kernels could overflow for a layer: the MVE kernel
  *        shared by arm_depthwise_conv_s16() and arm_depthwise_conv_fast_s16(), and the DSP kernel of the latter.
  *        Every dimension, ch_mult, padding, stride and dilation must be in [0, INT32_MAX / 4], so a sum of four of

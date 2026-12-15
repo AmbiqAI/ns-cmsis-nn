@@ -2,7 +2,7 @@
   "schema": "ns-cmsis-nn/kernel-implementations/1",
   "library_version": "7.50.0",
   "signature_schema": "ns-cmsis-nn/kernel-contracts/1",
-  "signature_sha256": "e0d41861fe6746fe7cfa1990e5ac20ca2879333190e25a7a05b35f91c7ac415c",
+  "signature_sha256": "4e6b9b09145bc28b2b44ceb25ded19894c94d3befa1fb8794bf82e38ea6ac52c",
   "planner_abi": 1,
   "implementations": [
     {
@@ -110,7 +110,7 @@
           "!single_rounding"
         ]
       },
-      "note": null
+      "note": "Every output column reads its centre tap unchecked, so the kernel returns ARM_CMSIS_NN_ARG_ERROR when (output W - 1) x stride.w - padding.w + 1 >= input W (arm_nn_dw_3x3_s8_centre_tap_invalid())."
     },
     {
       "id": "depthwise_conv_s8",

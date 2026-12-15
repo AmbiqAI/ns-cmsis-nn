@@ -65,7 +65,8 @@ typedef enum
     ARM_NN_PLAN_OK = 0,
     ARM_NN_PLAN_E_NULL = 1,       /**< a required pointer is NULL */
     ARM_NN_PLAN_E_TARGET = 2,     /**< a target field is out of range, or names a toolchain this library is not for */
-    ARM_NN_PLAN_E_SHAPE = 3,      /**< a dimension is not positive, or the dims and params disagree */
+    ARM_NN_PLAN_E_SHAPE = 3,      /**< a dimension is not positive, or the dims and params disagree in a way the
+                                       kernel cannot compute (output H and W need not follow from the input) */
     ARM_NN_PLAN_E_RANGE = 4,      /**< a tensor or buffer size does not fit int32_t, or a given buffer size is negative
                                        or one the call rejects */
     ARM_NN_PLAN_E_UNSUPPORTED = 5 /**< the entry declines this layer or target (ARM_CMSIS_NN_NO_IMPL_ERROR) or does
@@ -121,7 +122,10 @@ int32_t arm_nn_plan_toolchain_built(void);
  * kernel rejects on the target (ARM_CMSIS_NN_ARG_ERROR: the generic kernel's uint16_t values and int16_t tap index,
  * the DSP channelwise kernel's uint16_t channel and tap counts, the limits of the convolution the to_conv route runs)
  * is ARM_NN_PLAN_E_RANGE, as is a layer whose weight sums (arm_convolve_s8_get_weights_sum_size(), read by the MVE
- * opt and to_conv routes) do not fit int32_t bytes.
+ * opt and to_conv routes) do not fit int32_t bytes. Output H and W need not follow from the input geometry: the
+ * kernels count a tap outside the input as padding, as the reference does, except that arm_depthwise_conv_3x3_s8()
+ * reads every output column's centre tap unchecked, so on the conv_3x3 route a layer with
+ * (output W - 1) * stride.w - padding.w + 1 >= input W is ARM_NN_PLAN_E_SHAPE.
  */
 arm_nn_plan_status arm_nn_plan_depthwise_conv_wrapper_s8(const arm_nn_plan_target *target,
                                                          const cmsis_nn_dw_conv_params *dw_conv_params,
@@ -140,7 +144,8 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_wrapper_s8(const arm_nn_plan_targe
  * planar path takes N == 1 only, and the DSP and MVE channelwise kernels compute only the first batch, so N != 1 on
  * those targets is ARM_NN_PLAN_E_UNSUPPORTED; a scalar target runs arm_depthwise_conv_s8(), which takes any N. The
  * plan's ctx_bytes is arm_depthwise_conv_s8_opt_get_buffer_size() for the target. Weight sums past int32_t bytes on
- * MVE are ARM_NN_PLAN_E_RANGE.
+ * MVE are ARM_NN_PLAN_E_RANGE. Output H and W need not follow from the input geometry: every path counts a tap
+ * outside the input as padding.
  */
 arm_nn_plan_status arm_nn_plan_depthwise_conv_s8_opt(const arm_nn_plan_target *target,
                                                      const cmsis_nn_dw_conv_params *dw_conv_params,
@@ -162,7 +167,8 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_s8_opt(const arm_nn_plan_target *t
  * ARM_NN_PLAN_E_SHAPE when it holds on every build; an entry that declines the layer or target
  * (ARM_CMSIS_NN_NO_IMPL_ERROR), or that computes only the first batch, is ARM_NN_PLAN_E_UNSUPPORTED, as is an
  * implementation id this function does not plan. The 3x3 entry's limits are those of the wrapper's conv_3x3 route,
- * and the channelwise entry takes dilation.w > 1 only where arm_nn_dw_conv_opt_dilation_supported() holds.
+ * including its output-width rule, and the channelwise entry takes dilation.w > 1 only where
+ * arm_nn_dw_conv_opt_dilation_supported() holds.
  */
 arm_nn_plan_status arm_nn_plan_depthwise_conv_s8_entry(const arm_nn_plan_target *target,
                                                        const char *implementation_id,

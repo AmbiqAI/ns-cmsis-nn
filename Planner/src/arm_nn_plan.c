@@ -350,7 +350,11 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_wrapper_s8(const arm_nn_plan_targe
         PLAN_TRY(check_weight_sums(target, output_dims));
         break;
     case ARM_NN_DW_CONV_S8_ROUTE_3X3:
-        /* The selector already holds the 3x3 kernel's limits. */
+        /* The selector holds the 3x3 kernel's other limits; the kernel rejects an output past the input row. */
+        if (arm_nn_dw_3x3_s8_centre_tap_invalid(dw_conv_params, input_dims, output_dims))
+        {
+            return ARM_NN_PLAN_E_SHAPE;
+        }
         break;
     default:
         return ARM_NN_PLAN_E_UNSUPPORTED;
@@ -459,9 +463,11 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_s8_entry(const arm_nn_plan_target 
     }
     if (strcmp(implementation_id, "depthwise_conv_3x3_s8") == 0)
     {
-        /* The kernel rejects only C_IN != C_OUT, padding.w > 1 and another filter size, and assumes the rest of the
-           conv_3x3 route of the wrapper's non-MVE selector. */
-        if (dw_conv_params->ch_mult != 1 || filter_dims->w != 3 || filter_dims->h != 3 || dw_conv_params->padding.w > 1)
+        /* The kernel rejects only C_IN != C_OUT, padding.w > 1, another filter size and an output column whose centre
+           tap lies past the input, and assumes the rest of the conv_3x3 route of the wrapper's non-MVE selector. */
+        if (dw_conv_params->ch_mult != 1 || filter_dims->w != 3 || filter_dims->h != 3 ||
+            dw_conv_params->padding.w > 1 ||
+            arm_nn_dw_3x3_s8_centre_tap_invalid(dw_conv_params, input_dims, output_dims))
         {
             return ARM_NN_PLAN_E_SHAPE;
         }
