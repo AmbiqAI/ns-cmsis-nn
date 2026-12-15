@@ -1,5 +1,17 @@
 # Changelog
 
+## [7.51.0](https://github.com/AmbiqAI/ns-cmsis-nn/compare/v7.50.0...v7.51.0) (2026-12-15)
+
+
+### Features
+
+* **conv:** add arm_convolve_1x1_s8_dsp, a DSP pointwise entry for per-layer selection ([#952](https://github.com/AmbiqAI/ns-cmsis-nn/issues/952)) ([f4fefd9](https://github.com/AmbiqAI/ns-cmsis-nn/commit/f4fefd9ef7aa7f5f01f2987f98bb2657a390cee7))
+
+
+### Bug Fixes
+
+* **conv:** keep instrumentation out of arm_convolve_1x1_s8_dsp's assembly and cover the entry ([#960](https://github.com/AmbiqAI/ns-cmsis-nn/issues/960)) ([abb7843](https://github.com/AmbiqAI/ns-cmsis-nn/commit/abb7843d03e532f13b3551c5a30b3a25282c0745))
+
 ## [7.50.0](https://github.com/AmbiqAI/ns-cmsis-nn/compare/v7.49.0...v7.50.0) (2026-12-10)
 
 
