@@ -345,35 +345,9 @@ jobs:
           scripts/tests/test_build_target_cross.py
 
   planner_compat:
-    # Holds the checkout's host planner to the previous release's (its
-    # ns-cmsis-nn-contracts wheel from PyPI), as docs/guides/releases.md
-    # promises within a major version. The tags and commit messages alone say
-    # which release that is and whether the next one is a major: PR metadata
-    # can change without re-running CI.
-    name: Planner compatibility with the previous release
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Setup Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.11"
-
-      - name: Compare the planners
-        run: python3 scripts/check_planner_compat.py --json-report planner-compat-report.json
-
-      - name: Upload the report
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: planner-compat-report
-          path: planner-compat-report.json
-          if-no-files-found: ignore
+    # Holds the checkout's host planner to the previous release's. Its own
+    # workflow, because it also runs when a pull request's title is edited.
+    uses: ./.github/workflows/planner-compat.yml
 
   script_check_tests:
     # Mutation tests for the scripts/check_*.py merge gates.

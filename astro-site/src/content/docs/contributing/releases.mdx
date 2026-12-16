@@ -96,24 +96,34 @@ A call whose output never matched the reference computation is not covered:
 making the kernel reject it or the planner refuse its layer is a fix, not a
 breaking change.
 
-CI holds every pull request to these promises: `scripts/check_planner_compat.py`
-(the `planner_compat` job in `pdsc.yml`) runs the host planner of the previous
+CI holds every pull request's planner and manifest to these promises:
+`scripts/check_planner_compat.py` (the `planner_compat` job, from
+`planner-compat.yml`) runs the host planner of the previous
 release, from its `ns-cmsis-nn-contracts` wheel on PyPI, and the checkout's
 planner over one corpus of layers, for every target and both toolchains. It
 fails when an accepted layer is refused or reaches another kernel, a buffer or
 `ctx` size grows, a buffer's alignment, lifetime or `ctx` role gets stricter, or
 packed or prepared output changes; smaller sizes and newly accepted layers are
 listed, not failed. It also fails when a function a plan names changes its
-signature or a structure it takes changes its members. It skips itself only
-when the next release is a new major version: the version a release pull
-request stamps, or else what release-please makes of the commit messages since
-the previous release (a `!` or a `BREAKING CHANGE:` footer, or a `Release-As:`
-footer). A pull request's title and body do not count, so put the marker in a
-commit message on the branch. A call whose output never matched the reference
-may be refused only through a reviewed entry in
-`scripts/data/planner_compat_allowlist.json`, which names the issue or pull
-request that shows the wrong output. Run it locally with
-`python3 scripts/check_planner_compat.py`.
+signature or a structure it takes changes its members, when an
+implementation's `requires` gain a token that excludes a build, and when a
+preparation step or what one of its arguments is bound to changes. It compares
+what the planners and the manifest say and runs no kernel: a kernel that starts
+rejecting or miscomputing a call its plan still accepts is for the unit tests
+to catch. It skips itself only when the next release is a new major version:
+the version a release pull request stamps, or else what release-please makes of
+the commit messages since the previous release (a `!` or a `BREAKING CHANGE:`
+footer, or a `Release-As:` footer). For a pull request the message that counts
+is the one its squash merge will have: the title, then the branch's commit
+messages as a list, or the one commit's own message when the branch has one
+commit. So mark a breaking change with `!` in the pull request's title; a `!`
+in one of several branch commits does not count. Editing the title runs the
+check again on its own (`planner-compat.yml`); re-run the job in the CI run to
+refresh the required check. The run on `main` reads the message that landed. A
+call whose output never matched the reference may be refused only through a
+reviewed entry in `scripts/data/planner_compat_allowlist.json`, which names the
+issue or pull request that shows the wrong output; an entry cannot cover a
+planner error. Run it locally with `python3 scripts/check_planner_compat.py`.
 
 ## What's in a release
 

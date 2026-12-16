@@ -10,6 +10,7 @@ Run with: python3 scripts/tests/test_check_planner_compat.py
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import importlib.util
 import io
@@ -36,8 +37,18 @@ def buffer(name, lifetime="call", align=4, optional=False, fmt=None, query="arm_
             "size_query": {"symbol": query, "args": {"input_dims": "input_dims"}}}
 
 
-def impl(impl_id, entry="arm_k", buffers=(), op="depthwise_conv", routed_by="direct"):
-    return {"id": impl_id, "op": op, "entry": entry, "routed_by": routed_by, "buffers": list(buffers)}
+def impl(impl_id, entry="arm_k", buffers=(), op="depthwise_conv", routed_by="direct", requires=(), prepare=()):
+    return {"id": impl_id, "op": op, "entry": entry, "routed_by": routed_by, "buffers": list(buffers),
+            "requires": list(requires), "prepare": list(prepare)}
+
+
+def route(requires=(), name="w:a"):
+    return {"wrapper": "arm_w", "route": name, "requires": list(requires), "when": "always"}
+
+
+def step(symbol="arm_vector_sum_s8", fills="kernel_sums", **args):
+    args = args or {"vector_cols": "filter_dims.n", "vector_rows": "output_dims.c", "lhs_offset": "fc.input_offset"}
+    return {"symbol": symbol, "args": args, "consumes": sorted(set(args.values())), "fills": fills, "note": None}
 
 
 class CompareAnswerTest(unittest.TestCase):
@@ -50,7 +61,13 @@ class CompareAnswerTest(unittest.TestCase):
 
     def test_refusing_an_accepted_layer_fails(self):
         self.assertEqual(compat.compare_answer(plan(), {"refused": "range"}), (["refused"], []))
-        self.assertEqual(compat.compare_answer({"bytes": 8}, {"error": "ContractError: gone"}), (["refused"], []))
+
+    def test_a_planner_error_is_not_a_refusal(self):
+        self.assertEqual(compat.compare_answer({"bytes": 8}, {"error": "ContractError: gone"}),
+                         (["planner error"], []))
+        self.assertEqual(compat.compare_answer(plan(), {"error": "PlannerError: no route"}), (["planner error"], []))
+        self.assertEqual(compat.compare_answer(plan(), None), (["planner error"], []))
+        self.assertEqual(compat.compare_answer({"error": "ValueError: dims"}, {"error": "ValueError: dims"}), ([], []))
 
     def test_newly_accepted_layer_passes(self):
         self.assertEqual(compat.compare_answer({"refused": "unsupported"}, plan()), ([], ["newly accepted"]))
@@ -119,6 +136,69 @@ class CompareManifestsTest(unittest.TestCase):
     def test_removed_implementation_fails(self):
         self.assertEqual(self.check([impl("a"), impl("b")], [impl("a")]), (["implementation removed"], []))
 
+    def test_a_requirement_that_excludes_a_build_fails(self):
+        self.assertEqual(self.check([impl("a")], [impl("a", requires=["mvei"])]), (["build requirement added"], []))
+        self.assertEqual(self.check([impl("a", requires=["mvei"])],
+                                    [impl("a", requires=["mvei", "!single_rounding"])]),
+                         (["build requirement added"], []))
+        self.assertEqual(self.check([impl("a", requires=["dsp"])], [impl("a", requires=["!mvei"])]),
+                         (["build requirement added"], []))
+        self.assertEqual(self.check([impl("a")], [impl("a", requires=["quantum"])]), (["build requirement added"], []))
+        # the route's own tokens count for the wrapper path
+        self.assertEqual(self.check([impl("a", routed_by=route())], [impl("a", routed_by=route(["dsp"]))]),
+                         (["build requirement added"], []))
+        report = compat.Report()
+        compat.compare_manifests({"implementations": [impl("a")]},
+                                 {"implementations": [impl("a", requires=["dsp"])]}, report)
+        self.assertEqual(report.violations[0].new, "requires ['dsp'], which excludes a build with no feature")
+
+    def test_a_requirement_that_excludes_no_build_passes(self):
+        # Every MVE build has DSP, and no autovectorize build has the float MVE features.
+        self.assertEqual(self.check([impl("a", requires=["mvei"])], [impl("a", requires=["mvei", "dsp"])]), ([], []))
+        self.assertEqual(self.check([impl("a", requires=["mvef"])],
+                                    [impl("a", requires=["mvef", "!autovectorize", "mvei"])]), ([], []))
+        self.assertEqual(self.check([impl("a", requires=["mvei", "!autovectorize"])], [impl("a")]), ([], []))
+        self.assertEqual(self.check([impl("a", routed_by=route(["!mvei"]))], [impl("a", routed_by=route())]),
+                         ([], []))
+
+    def test_builds_cover_the_manifest_vocabulary(self):
+        vocabulary = (REPO / "python" / "ns_cmsis_nn_contracts" / "vocabulary.py").read_text(encoding="utf-8")
+        declared = ast.literal_eval(compat.re.search(r"^BASE_FEATURES = (\(.*\))$", vocabulary, compat.re.M).group(1))
+        self.assertEqual(set(declared), set(compat.KNOWN_FEATURES))
+        seen = set().union(*compat.builds())
+        self.assertEqual(seen, set(compat.KNOWN_FEATURES))
+        self.assertEqual(len(compat.builds()), len(set(compat.builds())))
+        for build in compat.builds():
+            self.assertTrue("mvei" not in build or "dsp" in build)
+            self.assertTrue("mve_f16" not in build or "mvef" in build)
+            self.assertTrue("mvef" not in build or ("mvei" in build and "autovectorize" not in build))
+
+    def test_a_changed_preparation_recipe_fails(self):
+        base = [impl("a", prepare=[step(), step("arm_pack", "packed", filter_data="filter_data",
+                                                 kernel_sum="buffer:kernel_sums")])]
+        self.assertEqual(self.check(base, base), ([], []))
+        # two same-typed arguments swap what they are bound to
+        swapped = [impl("a", prepare=[step(vector_cols="output_dims.c", vector_rows="filter_dims.n",
+                                           lhs_offset="fc.input_offset"), base[0]["prepare"][1]])]
+        self.assertEqual(self.check(base, swapped), (["preparation changed"], []))
+        rebound = [impl("a", prepare=[step(vector_cols="filter_dims.n", vector_rows="output_dims.c",
+                                           lhs_offset="fc.filter_offset"), base[0]["prepare"][1]])]
+        self.assertEqual(self.check(base, rebound), (["preparation changed"], []))
+        self.assertEqual(self.check(base, [impl("a", prepare=base[0]["prepare"][::-1])]),
+                         (["preparation changed"], []))
+        self.assertEqual(self.check(base, [impl("a", prepare=base[0]["prepare"][:1])]), (["preparation changed"], []))
+        self.assertEqual(self.check(base, [impl("a", prepare=[step(fills="weight_sums"), base[0]["prepare"][1]])]),
+                         (["preparation changed"], []))
+        self.assertEqual(self.check(base, [impl("a", prepare=[{**base[0]["prepare"][0], "note": "reworded"},
+                                                              base[0]["prepare"][1]])]), ([], []))
+
+    def test_the_real_manifest_holds_against_itself(self):
+        manifest = json.loads((REPO / compat.MANIFEST_RELPATH).read_text(encoding="utf-8"))
+        self.assertTrue(any(i["prepare"] for i in manifest["implementations"]))
+        report = compat.Report()
+        compat.compare_manifests(manifest, manifest, report)
+        self.assertEqual((report.violations, report.improvements), ([], []))
+
 
 class VersionTest(unittest.TestCase):
     def test_previous_releases_start_at_the_first_wheel(self):
@@ -147,6 +227,53 @@ class VersionTest(unittest.TestCase):
         breaking_then_pin = ["fix!: refuse a layer", "chore: pin\n\nRelease-As: 3.13.0"]
         self.assertIsNone(compat.skip_reason((3, 12, 0), (3, 12, 0), breaking_then_pin))
         self.assertIn("Release-As", compat.skip_reason((3, 12, 0), (3, 12, 0), ["chore: x\n\nRelease-As: 4.0.0"]))
+
+    def test_the_first_of_two_release_as_footers_decides(self):
+        patch_first = "chore: pin\n\nRelease-As: 3.12.1\nRelease-As: 4.0.0"
+        self.assertEqual(compat.next_release([patch_first]), ("3.12.1", []))
+        self.assertIsNone(compat.skip_reason((3, 12, 0), (3, 12, 0), [patch_first]))
+        major_first = "chore: pin\n\nRelease-As: 4.0.0\nRelease-As: 3.12.1"
+        self.assertIn("Release-As", compat.skip_reason((3, 12, 0), (3, 12, 0), [major_first]))
+
+
+class SquashMessageTest(unittest.TestCase):
+    """A pull request is squash-merged, so its title and commit list decide what release-please reads."""
+
+    def reason(self, title, commits, base=()):
+        history = [compat.squash_message(title, commits), *base]
+        return compat.skip_reason((3, 12, 0), (3, 12, 0), history)
+
+    def test_one_commit_keeps_its_own_message(self):
+        self.assertEqual(compat.squash_message("fix: title", ["fix!: the commit\n\nbody"]), "fix!: the commit\n\nbody")
+        self.assertIn("breaking change is pending", self.reason("fix: title", ["fix!: refuse a layer"]))
+        self.assertIsNone(self.reason("fix!: title", ["fix: refuse a layer"]))
+
+    def test_several_commits_take_the_title(self):
+        commits = ["fix!: refuse a layer\n\nwhy", "test: cover it"]
+        self.assertEqual(compat.squash_message("fix: title", commits),
+                         "fix: title\n\n* fix!: refuse a layer\n\nwhy\n\n* test: cover it")
+        # the marker in a branch commit's subject is lost in the squash: the check is enforced
+        self.assertIsNone(self.reason("fix: refuse a layer", commits))
+        # the marker in the title alone is what lands: the check is skipped
+        self.assertIn("breaking change is pending", self.reason("fix!: refuse a layer", ["fix: a", "test: b"]))
+
+    def test_a_breaking_change_line_in_a_branch_commit_survives(self):
+        commits = ["fix: refuse a layer\n\nBREAKING CHANGE: the planner refuses it", "test: cover it"]
+        self.assertIn("breaking change is pending", self.reason("fix: refuse a layer", commits))
+
+    def test_base_branch_commits_still_count(self):
+        self.assertIn("breaking change is pending", self.reason("fix: a", ["fix: a", "test: b"], ["feat!: landed"]))
+
+    def test_pull_request_history_reads_the_squash_and_the_base(self):
+        ranges = {"base..head": ["test: b", "fix!: a"], "v3.12.0..base": ["feat: landed"]}
+        saved = compat.commit_messages
+        compat.commit_messages = lambda repo, revisions: ranges[revisions]
+        self.addCleanup(setattr, compat, "commit_messages", saved)
+        history = compat.pull_request_history(REPO, (3, 12, 0), "fix: a", "base", "head")
+        self.assertEqual(history, ["fix: a\n\n* fix!: a\n\n* test: b", "feat: landed"])
+        self.assertIsNone(compat.skip_reason((3, 12, 0), (3, 12, 0), history))
+        ranges["base..head"] = []
+        self.assertEqual(compat.pull_request_history(REPO, (3, 12, 0), "fix: a", "base", "head"), ["feat: landed"])
 
     def test_parse_version(self):
         self.assertEqual(compat.parse_version("v3.10.0"), (3, 10, 0))
@@ -276,6 +403,17 @@ class AllowlistTest(unittest.TestCase):
         self.assertEqual([f.toolchain for f, _ in report.allowed], ["gcc"])
         self.assertEqual(report.unused_allowlist, [])
 
+    def test_entry_cannot_allow_a_planner_error(self):
+        entry = {"query": "q0", "reason": "the kernel's output never matched for C > 2048", "reference": "#123"}
+        report = compat.Report()
+        corpus = [{"id": "q0", "call": "pool_s8", "targeted": True, "args": {}}]
+        for toolchain, answer in (("gcc", {"refused": "range"}), ("armclang", {"error": "PlannerError: no route"})):
+            compat.compare_answers(corpus, toolchain, {"mve/av0/sr0": [plan()]}, {"mve/av0/sr0": [answer]}, set(),
+                                   report)
+        compat.apply_allowlist(report, compat.load_allowlist(self.write([entry])))
+        self.assertEqual([(f.kind, f.toolchain) for f in report.violations], [("planner error", "armclang")])
+        self.assertEqual([(f.kind, f.toolchain) for f, _ in report.allowed], [("refused", "gcc")])
+
     def test_unused_entry_is_reported(self):
         entry = {"query": "q9", "reason": "the kernel's output never matched", "reference":
                  "https://github.com/AmbiqAI/ns-cmsis-nn/issues/1"}
@@ -331,6 +469,18 @@ class CorpusTest(unittest.TestCase):
         pools = compat.pool_layers()
         self.assertTrue(any(p["output_dims"][2] > compat._out(p["input_dims"][2], p["kernel_hw"][1],
                                                               p["stride"][1], p["padding"][1], 1) for p in pools))
+
+    def test_packed_queries_give_every_channel_its_own_multiplier(self):
+        for variant in ("right_shift", "left_shift"):
+            multipliers = compat._quant(1000, variant)["multipliers"]
+            self.assertEqual(len(set(multipliers)), 1000)
+            self.assertTrue(all(1 << 30 <= m < 1 << 31 for m in multipliers))
+        self.assertEqual(compat._quant(4, "zero_multiplier")["multipliers"][-1], 0)
+        packed = [q for q in compat.build_corpus(self.manifest())
+                  if q["call"] == "pack_fully_connected_per_channel_packed_s8" and q["args"]["filter_dims"][3] > 1]
+        self.assertTrue(packed)
+        for query in packed:
+            self.assertEqual(len(set(query["args"]["multipliers"])), query["args"]["filter_dims"][3])
 
     def test_ask_calls_the_planner_method_the_query_names(self):
         calls = []

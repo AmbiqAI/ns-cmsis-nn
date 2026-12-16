@@ -6,6 +6,9 @@
 docs/guides/releases.md ("Compatibility within a major version") promises that a minor or patch release keeps every
 plan an earlier release made. This runs both planners over one fixed corpus of layers, for every valid target and
 both toolchains, and fails on an answer the promise forbids. A major release (pending or made) skips the check.
+
+It compares what the planners and the manifest say. It runs no kernel, so a kernel that starts rejecting or
+miscomputing a call the planner still accepts is for the unit tests to catch.
 """
 
 from __future__ import annotations
@@ -374,7 +377,8 @@ def _to_commits(ast: dict) -> list[dict]:
                 text += "" if "#" in child["value"] else child["value"] + " "
             elif kind in ("type", "breaking-change", "text", "newline"):
                 text += child["value"]
-        if node["value"].lower() == "release-as":
+        if node["value"].lower() == "release-as" and header["release_as"] is None:
+            # Each footer adds a RELEASE AS note and the versioning strategy takes the first note: the first footer.
             header["release_as"] = [c["value"] for c, _ in _walk(footer) if c["type"] == "text"][-1]
         try:
             commits += _to_commits(_cc_message(text))
@@ -426,7 +430,8 @@ def conventional_commits(message: str) -> list[dict]:
 
 def next_release(messages: Sequence[str]) -> tuple[Optional[str], list[str]]:
     """(the Release-As version, the breaking subjects) release-please reads from ``messages``, newest first. The
-    newest Release-As wins and makes breaking markers irrelevant, as in its DefaultVersioningStrategy."""
+    newest commit with a Release-As wins (its first such footer) and makes breaking markers irrelevant, as in its
+    DefaultVersioningStrategy."""
     breaking = []
     for message in messages:
         for commit in conventional_commits(message):
@@ -437,10 +442,33 @@ def next_release(messages: Sequence[str]) -> tuple[Optional[str], list[str]]:
     return None, breaking
 
 
-def commit_messages_since(repo: Path, version: Version) -> list[str]:
-    """Commit messages after the tag of ``version``, newest first."""
-    log = git(repo, "log", "--format=%B%x00", f"v{show(version)}..HEAD")
+def commit_messages(repo: Path, revisions: str) -> list[str]:
+    """The messages of the commits ``revisions`` (a git revision range) names, newest first."""
+    log = git(repo, "log", "--format=%B%x00", revisions)
     return [message for message in log.split("\0") if message.strip()]
+
+
+def commit_messages_since(repo: Path, version: Version, head: str = "HEAD") -> list[str]:
+    """Commit messages after the tag of ``version`` up to ``head``, newest first."""
+    return commit_messages(repo, f"v{show(version)}..{head}")
+
+
+def squash_message(title: str, commits: Sequence[str]) -> str:
+    """The message GitHub proposes when it squash-merges a pull request with ``commits`` (oldest first) under this
+    repository's settings: one commit keeps its own message; several give the pull request's title, then each
+    commit's message as a list item. A ``!`` in the subject of one of several commits is therefore lost, and one
+    in the title counts. Whoever merges can still edit the message; the run on main reads what landed."""
+    if len(commits) == 1:
+        return commits[0]
+    return title + "\n\n" + "\n\n".join("* " + message.strip() for message in commits)
+
+
+def pull_request_history(repo: Path, previous: Version, title: str, base: str, head: str) -> list[str]:
+    """What the history since ``previous`` will read once the pull request ``base..head`` is squash-merged, newest
+    first: its squash message, then the base branch's commits."""
+    own = commit_messages(repo, f"{base}..{head}")
+    merged = [squash_message(title, own[::-1])] if own else []
+    return [*merged, *commit_messages_since(repo, previous, base)]
 
 
 def skip_reason(current: Version, previous: Version, messages: Sequence[str]) -> Optional[str]:
@@ -619,7 +647,9 @@ def _int8s(seed: int, count: int) -> list[int]:
 def _quant(out: int, variant: str) -> dict:
     """Per-channel requantization: right shifts only (what the packed kernel takes), one left shift, or one zero
     multiplier with a left shift (which the gate still treats as right shifts only)."""
-    multipliers, shifts = [1 << 30] * out, [-1 - (i % 7) for i in range(out)]
+    # A different Q31 multiplier in [2^30, 2^31) per channel, so output that takes one channel's for another's differs.
+    multipliers = [(1 << 30) + (i * 0x9E3779B1 + 0x3C6EF372) % (1 << 30) for i in range(out)]
+    shifts = [-1 - (i % 7) for i in range(out)]
     if variant == "left_shift":
         shifts[-1] = 1
     elif variant == "zero_multiplier":
@@ -810,7 +840,8 @@ def compare_answer(old: Optional[Mapping[str, Any]], new: Optional[Mapping[str, 
     if not accepted(old):
         return [], (["newly accepted"] if accepted(new) else [])
     if not accepted(new):
-        return ["refused"], []
+        # Only the planner's own refusal is a refusal; an error or a missing answer is the planner or binding failing.
+        return ["refused" if new is not None and "refused" in new else "planner error"], []
     violations, improvements = [], []
     if "plan" in old:
         o, n = old["plan"], new["plan"]
@@ -860,8 +891,52 @@ def compare_answers(corpus: Sequence[dict], toolchain: str, old: Mapping[str, li
                                                    describe(new_answer)))
 
 
+KNOWN_FEATURES = ("mvei", "dsp", "mvef", "mve_f16", "f32_api", "f16_api", "autovectorize", "single_rounding")
+
+
+def builds() -> list[frozenset]:
+    """Every feature set a build can have, as manifest feature tokens: MVE builds also have DSP, the float MVE
+    features exist only on MVE without autovectorize (mve_f16 only with mvef), and the rest combine freely."""
+    out = []
+    for isa in ((), ("dsp",), ("dsp", "mvei")):
+        vectors = [("autovectorize",), (), ("mvef",), ("mvef", "mve_f16")] if "mvei" in isa else [()]
+        for vector in vectors:
+            for mask in range(8):
+                extra = [name for bit, name in enumerate(("single_rounding", "f32_api", "f16_api")) if mask >> bit & 1]
+                out.append(frozenset((*isa, *vector, *extra)))
+    return out
+
+
+def lost_builds(old_tokens: Iterable[str], new_tokens: Iterable[str]) -> Optional[str]:
+    """A build that meets ``old_tokens`` and not ``new_tokens`` (requires tokens; ``!`` needs the feature off), named
+    by its features, or None when the new tokens exclude no build. A new token this check does not know counts."""
+    old_tokens, new_tokens = set(old_tokens), set(new_tokens)
+    unknown = sorted(t for t in new_tokens - old_tokens if t.lstrip("!") not in KNOWN_FEATURES)
+    if unknown:
+        return f"unknown token {unknown[0]}"
+
+    def meets(build: frozenset, tokens: set) -> bool:
+        return all((t.lstrip("!") in build) != t.startswith("!") for t in tokens if t.lstrip("!") in KNOWN_FEATURES)
+
+    for build in builds():
+        if meets(build, old_tokens) and not meets(build, new_tokens):
+            return "a build with " + (", ".join(t for t in KNOWN_FEATURES if t in build) or "no feature")
+    return None
+
+
+def _recipe(impl: Mapping[str, Any]) -> list[dict]:
+    """The preparation steps in order: each one's function, what every argument is bound to and what it fills."""
+    return [{key: step.get(key) for key in ("symbol", "args", "consumes", "fills")} for step in impl.get("prepare", [])]
+
+
+def _show_recipe(recipe: Sequence[Mapping[str, Any]]) -> str:
+    return "; ".join(f"{step['symbol']}({', '.join(f'{k}={v}' for k, v in (step['args'] or {}).items())}) "
+                     f"fills {step['fills']}" for step in recipe) or "no step"
+
+
 def compare_manifests(old: Mapping[str, Any], new: Mapping[str, Any], report: Report) -> None:
-    """The manifest's promises: entries, routes, and each buffer's alignment, lifetime, optionality and format."""
+    """The manifest's promises: entries, routes, the builds each implementation runs on, each buffer's alignment,
+    lifetime, optionality and format, and the preparation steps with their argument bindings."""
     new_by_id = {impl["id"]: impl for impl in new["implementations"]}
     old_ids = set()
     for o in old["implementations"]:
@@ -881,6 +956,19 @@ def compare_manifests(old: Mapping[str, Any], new: Mapping[str, Any], report: Re
         new_route = None if n["routed_by"] == "direct" else (n["routed_by"]["wrapper"], n["routed_by"]["route"])
         if old_route != new_route:
             flag("route changed", old_route or "direct", new_route or "direct")
+        # A direct call needs the implementation's own tokens; its wrapper route needs the route's as well.
+        requires = [(o.get("requires", []), n.get("requires", []))]
+        if old_route is not None and old_route == new_route:
+            requires.append(([*requires[0][0], *o["routed_by"].get("requires", [])],
+                             [*requires[0][1], *n["routed_by"].get("requires", [])]))
+        for before, after in requires:
+            lost = lost_builds(before, after)
+            if lost is not None:
+                flag("build requirement added", f"requires {sorted(set(before))}",
+                     f"requires {sorted(set(after))}, which excludes {lost}")
+                break
+        if _recipe(o) != _recipe(n):
+            flag("preparation changed", _show_recipe(_recipe(o)), _show_recipe(_recipe(n)))
         old_buffers = {b["name"]: b for b in o["buffers"]}
         for b in n["buffers"]:
             ob = old_buffers.get(b["name"])
@@ -1025,7 +1113,7 @@ def load_allowlist(path: Path) -> list[dict]:
 
 def apply_allowlist(report: Report, entries: Sequence[dict]) -> None:
     """Move refusals an entry covers out of the violations. Only refusals: the exception is for a call that never
-    matched the reference becoming refused, not for a size or a kernel change."""
+    matched the reference becoming refused, not for a size or a kernel change, nor for a planner error."""
     used = [False] * len(entries)
     remaining = []
     for finding in report.violations:
@@ -1116,6 +1204,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--current", help="this tree's version (default: .release-please-manifest.json)")
     parser.add_argument("--previous-wheel", type=Path, help="a downloaded wheel of the previous release, instead "
                                                             "of fetching it from PyPI")
+    parser.add_argument("--pull-request-title", help="read the history as it will be once this pull request is "
+                                                     "squash-merged under this title (needs --pull-request-base)")
+    parser.add_argument("--pull-request-base", help="the revision the pull request merges into")
+    parser.add_argument("--pull-request-head", default="HEAD", help="the pull request's last commit (default HEAD)")
     parser.add_argument("--allowlist", type=Path, default=ALLOWLIST)
     parser.add_argument("--toolchain", action="append", choices=TOOLCHAINS, dest="toolchains")
     parser.add_argument("--list-limit", type=int, default=25, help="findings listed per kind (default 25)")
@@ -1135,8 +1227,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                   "(actions/checkout with fetch-depth: 0) or pass --previous", file=sys.stderr)
             return 2
         previous = candidates[0]
+    if (args.pull_request_title is None) != (args.pull_request_base is None):
+        parser.error("--pull-request-title and --pull-request-base go together")
     try:
-        history = commit_messages_since(REPO, previous)
+        history = (commit_messages_since(REPO, previous) if args.pull_request_title is None else
+                   pull_request_history(REPO, previous, args.pull_request_title, args.pull_request_base,
+                                        args.pull_request_head))
     except subprocess.CalledProcessError as error:
         print(f"error: cannot read the history since v{show(previous)} ({error.stderr.strip()}); fetch the tags and "
               "history (actions/checkout with fetch-depth: 0)", file=sys.stderr)
@@ -1217,8 +1313,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                           else args.allowlist)
         print(f"\nFAIL: {len(report.violations)} answer(s) of {show(previous)}'s planner changed in a way "
               "docs/guides/releases.md (Compatibility within a major version) forbids within a major version. Fix "
-              "the change, mark it breaking (feat!: or fix!:), or, for a call whose output never matched the "
-              f"reference, add a reviewed entry to {allowlist_name}.")
+              "the change, mark it breaking (feat!: or fix!: in the pull request's title), or, for a call whose "
+              f"output never matched the reference, add a reviewed entry to {allowlist_name}.")
         return 1
     print(f"\nOK: every answer of {show(previous)}'s planner holds on this tree.")
     return 0
