@@ -2586,6 +2586,7 @@ int32_t arm_depthwise_conv_fast_s16_get_buffer_size(const cmsis_nn_dims *input_d
  *      -# Number of input channel equals number of output channels
  *      -# Filter height and width equals 3
  *      -# Padding along x is either 0 or 1.
+ *   - Output H and W need not follow from the input geometry: a tap outside the input counts as padding.
  *
  */
 arm_cmsis_nn_status arm_depthwise_conv_3x3_s8(const cmsis_nn_context *ctx,

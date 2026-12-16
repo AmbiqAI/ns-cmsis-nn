@@ -41,6 +41,44 @@
  * @{
  */
 
+/* One output column whose centre tap lies past the input row: every tap is bounds-checked and one outside the input
+   counts as padding, as in the reference. Returns the next output index. */
+static int32_t dw_3x3_s8_edge_column(const int8_t *input,
+                                     const int8_t *kernel,
+                                     const int32_t *bias,
+                                     const cmsis_nn_dw_conv_params *dw_conv_params,
+                                     const cmsis_nn_per_channel_quant_params *quant_params,
+                                     const int32_t input_x,
+                                     const int32_t input_y,
+                                     const int32_t input_ch,
+                                     const int32_t in_h,
+                                     const int32_t in_w,
+                                     int8_t *output,
+                                     int32_t out_idx)
+{
+    const int32_t ker_h_start = ARM_NN_MAX(0, -in_h);
+    const int32_t ker_h_end = ARM_NN_MIN(3, input_y - in_h);
+    const int32_t ker_w_start = ARM_NN_MAX(0, -in_w);
+    const int32_t ker_w_end = ARM_NN_MAX(ker_w_start, ARM_NN_MIN(3, input_x - in_w));
+    for (int32_t in_ch = 0; in_ch < input_ch; ++in_ch)
+    {
+        int32_t acc = bias ? bias[in_ch] : 0;
+        for (int32_t ker_h = ker_h_start; ker_h < ker_h_end; ++ker_h)
+        {
+            for (int32_t ker_w = ker_w_start; ker_w < ker_w_end; ++ker_w)
+            {
+                const int32_t in_idx = ((in_h + ker_h) * input_x + in_w + ker_w) * input_ch + in_ch;
+                acc += (input[in_idx] + dw_conv_params->input_offset) * kernel[(ker_h * 3 + ker_w) * input_ch + in_ch];
+            }
+        }
+        acc = arm_nn_requantize(acc, quant_params->multiplier[in_ch], quant_params->shift[in_ch]);
+        acc += dw_conv_params->output_offset;
+        acc = ARM_NN_MIN(ARM_NN_MAX(acc, dw_conv_params->activation.min), dw_conv_params->activation.max);
+        output[out_idx++] = (int8_t)acc;
+    }
+    return out_idx;
+}
+
 /*
  * Optimized s8 depthwise convolution function with constraint that
  * in_channel == out_channel and kernel_x == kernel_y == 3 with pads at most 1
@@ -97,6 +135,24 @@ arm_cmsis_nn_status arm_depthwise_conv_3x3_s8(const cmsis_nn_context *ctx,
         for (int32_t in_w = -pad_x, out_w = 0, ker_h_start = ARM_NN_MAX(0, -in_h); out_w < output_x;
              in_w += stride_x, ++out_w)
         {
+            /* Only a column past the input's right edge misses its centre tap; it takes the bounds-checked path.
+               Written without in_w + 1, which overflows at in_w == INT32_MAX. */
+            if (in_w >= input_x - 1)
+            {
+                out_idx = dw_3x3_s8_edge_column(input,
+                                                kernel,
+                                                bias_base,
+                                                dw_conv_params,
+                                                quant_params,
+                                                input_x,
+                                                input_y,
+                                                input_ch,
+                                                in_h,
+                                                in_w,
+                                                output,
+                                                out_idx);
+                continue;
+            }
             int32_t in_ch = 0;
             int32_t ker_w_start = ARM_NN_MAX(0, -in_w);
 

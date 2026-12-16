@@ -17,6 +17,7 @@
  */
 
 #include <arm_nnfunctions.h>
+#include <arm_nnsupportfunctions.h>
 #include <stdlib.h>
 #include <unity.h>
 
@@ -609,4 +610,174 @@ void buffer_size_dsp_arm_depthwise_conv_3x3_s8(void)
 
     TEST_ASSERT_EQUAL(wrapper_buf_size, dsp_wrapper_buf_size);
 #endif
+}
+
+/* Output geometry: the kernel against a reference that counts a tap outside the input as padding, as TFLite does. Both
+   requantize with arm_nn_requantize(), so only the taps each output reads can differ. */
+#define DW3X3_GEOM_MAX_IN (12 * 12 * 8)
+#define DW3X3_GEOM_MAX_OUT (14 * 14 * 8)
+
+static void dw3x3_geom_reference(const cmsis_nn_dw_conv_params *p,
+                                 const cmsis_nn_per_channel_quant_params *q,
+                                 const cmsis_nn_dims *in_dims,
+                                 const int8_t *in,
+                                 const int8_t *k,
+                                 const int32_t *bias,
+                                 const cmsis_nn_dims *out_dims,
+                                 int8_t *out)
+{
+    const int32_t c_n = in_dims->c;
+    for (int32_t oy = 0; oy < out_dims->h; oy++)
+    {
+        for (int32_t ox = 0; ox < out_dims->w; ox++)
+        {
+            for (int32_t c = 0; c < c_n; c++)
+            {
+                int32_t acc = bias ? bias[c] : 0;
+                for (int32_t ky = 0; ky < 3; ky++)
+                {
+                    for (int32_t kx = 0; kx < 3; kx++)
+                    {
+                        const int32_t y = oy * p->stride.h - p->padding.h + ky;
+                        const int32_t x = ox * p->stride.w - p->padding.w + kx;
+                        if (y >= 0 && y < in_dims->h && x >= 0 && x < in_dims->w)
+                        {
+                            acc += (in[(y * in_dims->w + x) * c_n + c] + p->input_offset) * k[(ky * 3 + kx) * c_n + c];
+                        }
+                    }
+                }
+                acc = arm_nn_requantize(acc, q->multiplier[c], q->shift[c]) + p->output_offset;
+                out[(oy * out_dims->w + ox) * c_n + c] = (int8_t)ARM_NN_MIN(ARM_NN_MAX(acc, p->activation.min),
+                                                                            p->activation.max);
+            }
+        }
+    }
+}
+
+/* Runs one layer with deterministic data; zero_centre_column zeroes the filter's middle column. */
+static void dw3x3_geom_check(const int32_t in_h,
+                             const int32_t in_w,
+                             const int32_t ch,
+                             const int32_t stride_h,
+                             const int32_t stride_w,
+                             const int32_t pad_h,
+                             const int32_t pad_w,
+                             const int32_t out_h,
+                             const int32_t out_w,
+                             const int32_t zero_centre_column)
+{
+    static int8_t input[DW3X3_GEOM_MAX_IN];
+    static int8_t output[DW3X3_GEOM_MAX_OUT];
+    static int8_t expected[DW3X3_GEOM_MAX_OUT];
+    int8_t kernel[9 * 8];
+    int32_t bias[8];
+    int32_t mult[8];
+    int32_t shift[8];
+
+    TEST_ASSERT_TRUE(in_h * in_w * ch <= DW3X3_GEOM_MAX_IN && out_h * out_w * ch <= DW3X3_GEOM_MAX_OUT && ch <= 8);
+    for (int32_t i = 0; i < in_h * in_w * ch; i++)
+    {
+        input[i] = (int8_t)((i * 37 + in_w * 11) % 255 - 127);
+    }
+    for (int32_t i = 0; i < 9 * ch; i++)
+    {
+        const int32_t kx = (i / ch) % 3;
+        kernel[i] = (zero_centre_column && kx == 1) ? 0 : (int8_t)((i * 53 + 7) % 255 - 127);
+    }
+    for (int32_t c = 0; c < ch; c++)
+    {
+        bias[c] = c * 997 - 3000;
+        mult[c] = 1288490189 + c * 1000003;
+        shift[c] = -6 + (c % 3);
+    }
+
+    cmsis_nn_context ctx = {NULL, 0};
+    cmsis_nn_dw_conv_params params;
+    params.input_offset = 7;
+    params.output_offset = -3;
+    params.ch_mult = 1;
+    params.stride.h = stride_h;
+    params.stride.w = stride_w;
+    params.padding.h = pad_h;
+    params.padding.w = pad_w;
+    params.dilation.h = 1;
+    params.dilation.w = 1;
+    params.activation.min = -128;
+    params.activation.max = 127;
+    cmsis_nn_per_channel_quant_params quant = {mult, shift};
+    cmsis_nn_dims input_dims = {1, in_h, in_w, ch};
+    cmsis_nn_dims filter_dims = {1, 3, 3, ch};
+    cmsis_nn_dims bias_dims = {1, 1, 1, ch};
+    cmsis_nn_dims output_dims = {1, out_h, out_w, ch};
+
+    memset(output, 0x55, sizeof(output));
+    dw3x3_geom_reference(&params, &quant, &input_dims, input, kernel, bias, &output_dims, expected);
+    const arm_cmsis_nn_status result = arm_depthwise_conv_3x3_s8(
+        &ctx, &params, &quant, &input_dims, input, &filter_dims, kernel, &bias_dims, bias, &output_dims, output);
+    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_SUCCESS, result);
+    TEST_ASSERT_TRUE(validate(output, expected, out_h * out_w * ch));
+}
+
+/* Output columns past the input row, whose centre tap the kernel once read unchecked. */
+void output_past_input_arm_depthwise_conv_3x3_s8(void)
+{
+    dw3x3_geom_check(5, 4, 5, 1, 2, 1, 0, 3, 3, 0); // input W 4, stride 2: SAME gives 2 columns
+    dw3x3_geom_check(6, 3, 8, 1, 1, 1, 0, 6, 3, 0);
+    dw3x3_geom_check(6, 3, 8, 1, 1, 1, 1, 6, 4, 0);
+    dw3x3_geom_check(6, 6, 8, 1, 2, 1, 0, 6, 4, 0);
+    dw3x3_geom_check(4, 5, 7, 1, 1, 0, 1, 2, 9, 0); // columns wholly past the input
+}
+
+/* No output row overlaps the input: every output is the requantized bias. */
+void fully_vertically_padded_arm_depthwise_conv_3x3_s8(void)
+{
+    dw3x3_geom_check(2, 3, 5, 1, 1, 4, 1, 1, 3, 0);
+    dw3x3_geom_check(2, 3, 5, 1, 1, 4, 1, 1, 5, 0);
+    dw3x3_geom_check(1, 4, 4, 3, 1, 0, 0, 3, 2, 0); // rows 1 and 2 start below the input
+}
+
+/* Input [1, 3, 2, 1], output [1, 1, 2, 1], padding w 0 and h 1: correct before with a zero centre column, now with
+   any filter. */
+void two_column_example_arm_depthwise_conv_3x3_s8(void)
+{
+    dw3x3_geom_check(3, 2, 1, 1, 1, 1, 0, 1, 2, 1);
+    dw3x3_geom_check(3, 2, 1, 1, 1, 1, 0, 1, 2, 0);
+}
+
+/* Every TFLite SAME and VALID layer the kernel takes, and outputs up to two columns and rows wider than SAME. */
+void same_valid_sweep_arm_depthwise_conv_3x3_s8(void)
+{
+    static const int32_t channels[] = {1, 4, 5, 8};
+    for (int32_t size = 1; size <= 12; size++)
+    {
+        for (int32_t stride = 1; stride <= 3; stride++)
+        {
+            for (int32_t i_c = 0; i_c < 4; i_c++)
+            {
+                const int32_t ch = channels[i_c];
+                const int32_t same_out = (size + stride - 1) / stride;
+                const int32_t total_pad = ARM_NN_MAX(0, (same_out - 1) * stride + 3 - size);
+                for (int32_t extra = 0; extra <= 2 && (same_out + extra) <= 14; extra++)
+                {
+                    dw3x3_geom_check(
+                        size, size, ch, stride, stride, total_pad / 2, total_pad / 2, same_out, same_out + extra, 0);
+                    dw3x3_geom_check(size,
+                                     size,
+                                     ch,
+                                     stride,
+                                     stride,
+                                     total_pad / 2,
+                                     total_pad / 2,
+                                     same_out + extra,
+                                     same_out,
+                                     0);
+                }
+                if (size >= 3)
+                {
+                    const int32_t valid_out = (size - 3) / stride + 1;
+                    dw3x3_geom_check(size, size, ch, stride, stride, 0, 0, valid_out, valid_out, 0);
+                }
+            }
+        }
+    }
 }
