@@ -135,8 +135,9 @@ arm_cmsis_nn_status arm_depthwise_conv_3x3_s8(const cmsis_nn_context *ctx,
         for (int32_t in_w = -pad_x, out_w = 0, ker_h_start = ARM_NN_MAX(0, -in_h); out_w < output_x;
              in_w += stride_x, ++out_w)
         {
-            /* Only a column past the input's right edge misses its centre tap; it takes the bounds-checked path */
-            if (in_w + 1 >= input_x)
+            /* Only a column past the input's right edge misses its centre tap; it takes the bounds-checked path.
+               Written without in_w + 1, which overflows at in_w == INT32_MAX. */
+            if (in_w >= input_x - 1)
             {
                 out_idx = dw_3x3_s8_edge_column(input,
                                                 kernel,
