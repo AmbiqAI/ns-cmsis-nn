@@ -9,8 +9,8 @@ A plan stays valid on later releases of the same major version, from the first r
 
 - The target ISA (scalar, DSP, MVE), `ARM_MATH_AUTOVECTORIZE` and `CMSIS_NN_USE_SINGLE_ROUNDING` are runtime inputs.
   `Include/arm_nn_build_target.h` derives the firmware build's values from the compiler's macros
-  (`ARM_NN_BUILD_ISA`, `ARM_NN_BUILD_HAS_*`), and `ns_cmsis_nn_contracts.render_requirements()` writes the C block
-  that stops a firmware compile (`#error`) lacking a feature a planned implementation requires.
+  (`ARM_NN_BUILD_ISA`, `ARM_NN_BUILD_HAS_*`), and `ns_cmsis_nn_contracts.unmet()` names the features a planned
+  implementation requires that a build lacks. A caller that generates code writes its own build check from them.
 - The target toolchain is fixed per build (`ARM_NN_PLAN_TOOLCHAIN=gcc|armclang`) because a few routes and sizes
   depend on it at compile time; a plan for another toolchain returns `ARM_NN_PLAN_E_TARGET`.
 - Covered so far: `arm_depthwise_conv_wrapper_s8`, `arm_depthwise_conv_s8_opt` (planar or channelwise for a given

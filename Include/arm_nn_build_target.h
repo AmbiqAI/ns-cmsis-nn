@@ -13,8 +13,8 @@
  *
  * Derived from the compiler's own macros through the library's headers, so it describes exactly the build the kernels
  * see. Every ARM_NN_BUILD_* value is a literal 0/1 (or an ARM_NN_ISA_* / ARM_NN_TOOLCHAIN_ID_* value) usable in \#if.
- * ARM_NN_BUILD_HAS_* names one feature token of Tests/KernelContracts/kernel_implementations.json each;
- * ns_cmsis_nn_contracts.render_requirements() tests them for the implementations a caller plans.
+ * ARM_NN_BUILD_HAS_* names one feature token of Tests/KernelContracts/kernel_implementations.json each, the tokens
+ * an implementation's "requires" lists and ns_cmsis_nn_contracts.unmet() evaluates.
  */
 
 #ifndef ARM_NN_BUILD_TARGET_H

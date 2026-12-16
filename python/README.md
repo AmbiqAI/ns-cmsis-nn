@@ -18,12 +18,8 @@ neither keeps its own port of the library's dispatch, sizing or weight preparati
 - `open_planner(root, toolchain)`: all three, bound together. Without `root` it is the release the installed wheel
   carries (`bundled_root()`), with the planner prebuilt: no checkout, no git URL and no host compiler.
 - `unmet(implementation, features)`: the `requires` tokens of an implementation and of its route that a build with
-  `features` (manifest feature tokens) lacks.
-- `render_requirements(implementations)`: the C block for generated code that calls those implementations. It
-  includes `Include/arm_nn_build_target.h` and, for each `requires` token of each implementation and of its route,
-  tests the token's `ARM_NN_BUILD_HAS_*` macro, so a build that lacks one stops with an `#error` naming the
-  implementation and the token. It pins no ISA or toolchain, so portable source can carry it to every build that
-  meets the tokens.
+  `features` (manifest feature tokens) lacks. `Include/arm_nn_build_target.h` gives a firmware build the same
+  features as `ARM_NN_BUILD_HAS_*` macros, one per token, for a caller that writes its own build check.
 
 Every inconsistency raises (`ContractError`, `PlannerError`, `PlanRefused`); nothing falls back
 to a default.
@@ -51,7 +47,7 @@ pip install "ns-cmsis-nn-contracts @ git+https://github.com/AmbiqAI/ns-cmsis-nn@
 wheels with cibuildwheel).
 
 ```python
-from ns_cmsis_nn_contracts import Target, open_planner, render_requirements, unmet
+from ns_cmsis_nn_contracts import Target, open_planner, unmet
 
 planner = open_planner()  # the wheel's release; open_planner(cmsis_nn_root, "gcc") plans from a checkout
 plan = planner.depthwise_conv_wrapper_s8(Target("mve"), input_dims=(1, 8, 8, 16), filter_dims=(1, 3, 3, 16),
@@ -59,7 +55,6 @@ plan = planner.depthwise_conv_wrapper_s8(Target("mve"), input_dims=(1, 8, 8, 16)
 plan.implementation.id, plan.ctx_bytes
 
 assert not unmet(plan.implementation, {"mvei", "dsp", "mvef", "mve_f16"})  # an M55 build's features
-model_c_prelude = render_requirements([plan.implementation])  # stops a firmware build that lacks one
 ```
 
 Tests: `python -m pytest python/tests` (needs a host C compiler; `tests/test_installed_wheel.py` runs against an
