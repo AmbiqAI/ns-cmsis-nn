@@ -1,0 +1,75 @@
+name: Planner compatibility
+
+# Holds the checkout's host planner and manifest to the previous release's (its
+# ns-cmsis-nn-contracts wheel from PyPI), as docs/guides/releases.md promises
+# within a major version. The tags and commit messages say which release that
+# is and whether the next one is a major. For a pull request the message that
+# counts is the one its squash merge will have, which starts with its title.
+
+on:
+  # Invoked from pdsc.yml (and so from ci.yml), so it reports under the single
+  # required gate (AmbiqAI/ns-cmsis-nn#353).
+  workflow_call:
+  workflow_dispatch:
+  # The one event of its own: ci.yml does not run when a title is edited, and
+  # an edit can add or remove the marker that skips this check.
+  pull_request:
+    types: [edited]
+
+permissions:
+  contents: read
+
+jobs:
+  planner_compat:
+    name: Planner compatibility with the previous release
+    # On an edit: only when the title changed, and not for a draft, which
+    # ci.yml does not run either.
+    if: >-
+      ${{ github.event.action != 'edited'
+          || (github.event.changes.title != null && !github.event.pull_request.draft) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Compare the planners
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          args=(--json-report planner-compat-report.json)
+          if [ -n "${PR_NUMBER}" ]; then
+            # The title as it is now, so a re-run of this job sees an edit made
+            # after the event that started the run. No fallback to the event's
+            # title: a stale one with a breaking marker would skip the check.
+            title=""
+            for attempt in 1 2 3; do
+              title="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq .title)" && [ -n "${title}" ] && break
+              title=""
+              sleep 10
+            done
+            if [ -z "${title}" ]; then
+              echo "::error title=Planner compatibility::cannot read the title of pull request #${PR_NUMBER}; re-run the job" >&2
+              exit 1
+            fi
+            # The checkout is the merge of the base branch (first parent) and
+            # the pull request (second parent).
+            args+=(--pull-request-title "${title}" --pull-request-base 'HEAD^1' --pull-request-head 'HEAD^2')
+          fi
+          python3 scripts/check_planner_compat.py "${args[@]}"
+
+      - name: Upload the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: planner-compat-report
+          path: planner-compat-report.json
+          if-no-files-found: ignore

@@ -344,6 +344,11 @@ jobs:
           scripts/tests/test_dispatch_selectors.py
           scripts/tests/test_build_target_cross.py
 
+  planner_compat:
+    # Holds the checkout's host planner to the previous release's. Its own
+    # workflow, because it also runs when a pull request's title is edited.
+    uses: ./.github/workflows/planner-compat.yml
+
   script_check_tests:
     # Mutation tests for the scripts/check_*.py merge gates.
     #
