@@ -130,7 +130,9 @@ messages as a list, or the one commit's own message when the branch has one
 commit. So mark a breaking change with `!` in the pull request's title; a `!`
 in one of several branch commits does not count. Editing the title runs the
 check again on its own (`planner-compat.yml`); re-run the job in the CI run to
-refresh the required check. The run on `main` reads the message that landed. A
+refresh the required check. The run on `main` reads the message that landed.
+It does not read a `BEGIN_COMMIT_OVERRIDE` section of a pull request's body,
+which release-please would take in place of the message. A
 call whose output never matched the reference may be refused only through a
 reviewed entry in `scripts/data/planner_compat_allowlist.json`, which names the
 issue or pull request that shows the wrong output; an entry cannot cover a

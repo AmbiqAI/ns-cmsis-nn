@@ -44,13 +44,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          EVENT_TITLE: ${{ github.event.pull_request.title }}
         run: |
           args=(--json-report planner-compat-report.json)
           if [ -n "${PR_NUMBER}" ]; then
             # The title as it is now, so a re-run of this job sees an edit made
-            # after the event that started the run.
-            title="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq .title)" || title="${EVENT_TITLE}"
+            # after the event that started the run. No fallback to the event's
+            # title: a stale one with a breaking marker would skip the check.
+            title=""
+            for attempt in 1 2 3; do
+              title="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq .title)" && [ -n "${title}" ] && break
+              title=""
+              sleep 10
+            done
+            if [ -z "${title}" ]; then
+              echo "::error title=Planner compatibility::cannot read the title of pull request #${PR_NUMBER}; re-run the job" >&2
+              exit 1
+            fi
             # The checkout is the merge of the base branch (first parent) and
             # the pull request (second parent).
             args+=(--pull-request-title "${title}" --pull-request-base 'HEAD^1' --pull-request-head 'HEAD^2')

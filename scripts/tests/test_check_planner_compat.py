@@ -235,6 +235,13 @@ class VersionTest(unittest.TestCase):
         major_first = "chore: pin\n\nRelease-As: 4.0.0\nRelease-As: 3.12.1"
         self.assertIn("Release-As", compat.skip_reason((3, 12, 0), (3, 12, 0), [major_first]))
 
+    def test_release_as_takes_the_version_out_of_an_annotated_footer(self):
+        self.assertIn("next release 4.0.0",
+                      compat.skip_reason((3, 12, 0), (3, 12, 0), ["chore: x\n\nRelease-As: 4.0.0 (planner break)"]))
+        self.assertIsNone(compat.skip_reason((3, 12, 0), (3, 12, 0), ["chore: x\n\nRelease-As: v3.13.0 for the pack"]))
+        with self.assertRaises(ValueError):
+            compat.skip_reason((3, 12, 0), (3, 12, 0), ["chore: x\n\nRelease-As: the next major"])
+
 
 class SquashMessageTest(unittest.TestCase):
     """A pull request is squash-merged, so its title and commit list decide what release-please reads."""
@@ -413,6 +420,20 @@ class AllowlistTest(unittest.TestCase):
         compat.apply_allowlist(report, compat.load_allowlist(self.write([entry])))
         self.assertEqual([(f.kind, f.toolchain) for f in report.violations], [("planner error", "armclang")])
         self.assertEqual([(f.kind, f.toolchain) for f, _ in report.allowed], [("refused", "gcc")])
+
+    def test_only_a_refusal_of_the_layer_is_a_refusal(self):
+        for status in compat.LAYER_REFUSALS:
+            self.assertEqual(compat.refusal_answer(status, "refused"), {"refused": status})
+        entry = {"query": "q0", "reason": "the kernel's output never matched for C > 2048", "reference": "#123"}
+        corpus = [{"id": "q0", "call": "pool_s8", "targeted": True, "args": {}}]
+        for status in ("null", "target", "status 99", "library"):  # the binding raises PlanRefused for these too
+            answer = compat.refusal_answer(status, "the planner refused the layer")
+            self.assertEqual(set(answer), {"error"})
+            report = compat.Report()
+            compat.compare_answers(corpus, "gcc", {"mve/av0/sr0": [plan()]}, {"mve/av0/sr0": [answer]}, set(), report)
+            compat.apply_allowlist(report, compat.load_allowlist(self.write([entry])))
+            self.assertEqual([f.kind for f in report.violations], ["planner error"])
+            self.assertEqual(report.allowed, [])
 
     def test_unused_entry_is_reported(self):
         entry = {"query": "q9", "reason": "the kernel's output never matched", "reference":

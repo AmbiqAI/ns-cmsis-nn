@@ -34,6 +34,9 @@ ALLOWLIST = REPO / "scripts" / "data" / "planner_compat_allowlist.json"
 MANIFEST_RELPATH = Path("Tests") / "KernelContracts" / "kernel_implementations.json"
 BUNDLE_RELPATH = Path("ns_cmsis_nn_contracts") / "_bundle"
 NO_TARGET = "-"
+# The planner statuses that refuse a layer (ARM_NN_PLAN_E_SHAPE, _RANGE, _UNSUPPORTED). The binding raises PlanRefused
+# for the others too: a NULL pointer, a bad target, a status it does not know, a preparation helper's error.
+LAYER_REFUSALS = ("shape", "range", "unsupported")
 REFERENCE_RE = re.compile(r"^(#[1-9]\d*|https://github\.com/[\w.-]+/[\w.-]+/(pull|issues)/[1-9]\d*)$")
 
 Version = tuple  # (major, minor, patch)
@@ -480,10 +483,10 @@ def skip_reason(current: Version, previous: Version, messages: Sequence[str]) ->
         return None
     release_as, breaking = next_release(messages)
     if release_as is not None:
-        try:
-            forced = parse_version(release_as)
-        except ValueError:
-            raise ValueError(f"a Release-As footer names {release_as!r}, which is not a version") from None
+        match = re.search(r"(\d+)\.(\d+)\.(\d+)", release_as)  # release-please's Version.parse: the first match
+        if match is None:
+            raise ValueError(f"a Release-As footer names {release_as!r}, which is not a version")
+        forced = tuple(int(part) for part in match.groups())
         return f"a Release-As footer makes the next release {show(forced)}" if forced[0] > previous[0] else None
     if breaking:
         return (f"a breaking change is pending, so the next release after {show(previous)} is a new major version: "
@@ -760,6 +763,11 @@ def _ask(planner, Target, query: dict, target: Optional[dict]) -> dict:
                      "ctx_bytes": plan.ctx_bytes, "prepared_bytes": plan.prepared_bytes}}
 
 
+def refusal_answer(status: str, message: str) -> dict:
+    """A PlanRefused as an answer: a refusal only when the status says the planner refused the layer, else an error."""
+    return {"refused": status} if status in LAYER_REFUSALS else {"error": f"PlanRefused ({status}): {message}"}
+
+
 def answer_corpus(side: str, toolchain: str, corpus_path: Path, out_path: Path, package_dir: Path,
                   root: Optional[Path]) -> None:
     """Answer every query for every target with one side's own package, and write the answers as JSON."""
@@ -782,7 +790,7 @@ def answer_corpus(side: str, toolchain: str, corpus_path: Path, out_path: Path, 
             try:
                 row.append(_ask(planner, contracts.Target, query, target))
             except contracts.PlanRefused as refused:
-                row.append({"refused": refused.status})
+                row.append(refusal_answer(refused.status, str(refused)))
             except (contracts.ContractError, contracts.PlannerError, ValueError) as error:
                 row.append({"error": f"{type(error).__name__}: {error}"})
     version = planner.implementations.library_version if planner.implementations is not None else None
