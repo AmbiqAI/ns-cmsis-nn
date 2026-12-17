@@ -19,7 +19,9 @@ neither keeps its own port of the library's dispatch, sizing or weight preparati
   carries (`bundled_root()`), with the planner prebuilt: no checkout, no git URL and no host compiler.
 - `unmet(implementation, features)`: the `requires` tokens of an implementation and of its route that a build with
   `features` (manifest feature tokens) lacks. `Include/arm_nn_build_target.h` gives a firmware build the same
-  features as `ARM_NN_BUILD_HAS_*` macros, one per token, for a caller that writes its own build check.
+  features as `ARM_NN_BUILD_HAS_*` macros, one per token, for a caller that writes its own build check. An empty
+  result says the entry can run on that build, not that a plan made for another target holds there: a plan's route
+  and sizes belong to its `Target` and toolchain.
 
 Every inconsistency raises (`ContractError`, `PlannerError`, `PlanRefused`); nothing falls back
 to a default.
