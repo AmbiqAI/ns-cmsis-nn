@@ -358,7 +358,7 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_wrapper_s8(const arm_nn_plan_targe
         break;
     case ARM_NN_DW_CONV_S8_ROUTE_OPT_3X3:
     case ARM_NN_DW_CONV_S8_ROUTE_OPT_3X3_C64_S1:
-        /* The selector applied the entry's gate, which holds its limits, and the wrapper's buffer covers its scratch. */
+        /* The selector applied the entry's gate, which holds its limits; the wrapper's sizer covers its scratch. */
         PLAN_TRY(check_weight_sums(target, output_dims));
         break;
     default:
