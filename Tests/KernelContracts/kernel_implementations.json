@@ -188,7 +188,7 @@
         "wrapper": "arm_depthwise_conv_wrapper_s8",
         "route": "dw_wrapper_s8:opt",
         "requires": [],
-        "when": "ch_mult == 1, N == 1 and arm_nn_dw_conv_opt_dilation_supported(), and on builds without ARM_MATH_MVEI not the conv_3x3 shape"
+        "when": "ch_mult == 1, N == 1 and arm_nn_dw_conv_opt_dilation_supported(), and on builds without ARM_MATH_MVEI not the conv_3x3 shape; on ARM_MATH_MVEI builds without ARM_MATH_AUTOVECTORIZE not a layer in the gate of arm_depthwise_conv_s8_opt_3x3_supported(), unless that entry declines"
       },
       "requires": [],
       "varies_with": [],
@@ -281,7 +281,15 @@
       },
       "entry": "arm_depthwise_conv_s8_opt_3x3",
       "operands": "arm_depthwise_conv_s8_opt_3x3",
-      "routed_by": "direct",
+      "routed_by": {
+        "wrapper": "arm_depthwise_conv_wrapper_s8",
+        "route": "dw_wrapper_s8:opt_3x3",
+        "requires": [
+          "mvei",
+          "!autovectorize"
+        ],
+        "when": "ch_mult == 1, N == 1, arm_nn_dw_conv_opt_dilation_supported() and arm_depthwise_conv_s8_opt_3x3_supported(), and not C_IN 64 with stride.h 1"
+      },
       "requires": [
         "mvei",
         "!autovectorize"
@@ -398,7 +406,15 @@
       },
       "entry": "arm_depthwise_conv_s8_opt_3x3_c64_s1",
       "operands": "arm_depthwise_conv_s8_opt_3x3_c64_s1",
-      "routed_by": "direct",
+      "routed_by": {
+        "wrapper": "arm_depthwise_conv_wrapper_s8",
+        "route": "dw_wrapper_s8:opt_3x3_c64_s1",
+        "requires": [
+          "mvei",
+          "!autovectorize"
+        ],
+        "when": "ch_mult == 1, N == 1, arm_nn_dw_conv_opt_dilation_supported() and arm_depthwise_conv_s8_opt_3x3_c64_s1_supported()"
+      },
       "requires": [
         "mvei",
         "!autovectorize"

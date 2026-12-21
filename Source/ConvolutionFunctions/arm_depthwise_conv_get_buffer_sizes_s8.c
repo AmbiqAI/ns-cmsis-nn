@@ -21,8 +21,8 @@
  * Title:        arm_depthwise_conv_get_buffer_sizes_s8.c
  * Description:  Collection of get buffer size functions for the various s8 convolution layer functions.
  *
- * $Date:        1 November 2024
- * $Revision:    V.1.3.0
+ * $Date:        21 December 2026
+ * $Revision:    V.1.4.0
  *
  * Target :  Arm(R) M-Profile Architecture
  *
@@ -70,6 +70,31 @@ arm_deptwise_conv_s8_one_in_ch_get_buffer_size_mve(const cmsis_nn_dw_conv_params
     filter_elements = arm_nn_size_mul(filter_elements, filter_dims->n);
 
     return (int32_t)arm_nn_size_add(filter_elements, size);
+}
+
+/*
+ * On MVE builds without ARM_MATH_AUTOVECTORIZE, arm_depthwise_conv_wrapper_s8() routes a layer in the gate of the
+ * direct 3x3 entries (arm_depthwise_conv_s8_opt_3x3_supported(), which the kernel applies itself) to them; they decline
+ * unless ctx->size covers their own scratch, and arm_depthwise_conv_s8_opt() then runs the layer. So the sizer reserves
+ * the larger of the two for exactly those layers, and every other layer keeps the arm_depthwise_conv_s8_opt() size.
+ * `opt_size` is that size, already checked to be non-negative.
+ */
+static int32_t arm_depthwise_conv_s8_with_opt_3x3_size_mve(const cmsis_nn_dw_conv_params *dw_conv_params,
+                                                           const cmsis_nn_dims *input_dims,
+                                                           const cmsis_nn_dims *filter_dims,
+                                                           const cmsis_nn_dims *output_dims,
+                                                           const int32_t opt_size)
+{
+    if (!arm_depthwise_conv_s8_opt_3x3_supported(dw_conv_params, input_dims, filter_dims, output_dims))
+    {
+        return opt_size;
+    }
+    const int32_t opt_3x3_size = arm_depthwise_conv_s8_opt_3x3_get_buffer_size(input_dims);
+    if (opt_3x3_size < 0)
+    {
+        return -1;
+    }
+    return opt_3x3_size > opt_size ? opt_3x3_size : opt_size;
 }
 
 int32_t arm_depthwise_conv_s8_opt_get_buffer_size_mve(const cmsis_nn_dims *input_dims, const cmsis_nn_dims *filter_dims)
@@ -149,6 +174,15 @@ int32_t arm_depthwise_conv_wrapper_s8_get_buffer_size(const cmsis_nn_dw_conv_par
         }
 #endif
         size = arm_depthwise_conv_s8_opt_get_buffer_size(input_dims, filter_dims);
+#if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
+        // The 3x3 entries are compiled out of ARM_MATH_AUTOVECTORIZE builds, so there the wrapper never needs their
+        // scratch.
+        if (size >= 0)
+        {
+            size =
+                arm_depthwise_conv_s8_with_opt_3x3_size_mve(dw_conv_params, input_dims, filter_dims, output_dims, size);
+        }
+#endif
     }
 
     return size;
@@ -191,6 +225,11 @@ int32_t arm_depthwise_conv_wrapper_s8_get_buffer_size_mve(const cmsis_nn_dw_conv
     {
         size = arm_depthwise_conv_s8_opt_get_buffer_size_mve(input_dims, filter_dims);
 
+        if (size < 0)
+        {
+            return -1;
+        }
+        size = arm_depthwise_conv_s8_with_opt_3x3_size_mve(dw_conv_params, input_dims, filter_dims, output_dims, size);
         if (size < 0)
         {
             return -1;
