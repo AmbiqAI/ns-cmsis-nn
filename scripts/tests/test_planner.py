@@ -198,7 +198,7 @@ def test_invalid_depthwise_layers_are_refused(libs, change, status):
     assert plan_dw(libs[GCC], target(), params, i, f, o)[0] == status
 
 
-TO_CONV, DW3X3, OPT, DW = range(4)
+TO_CONV, DW3X3, OPT, DW, OPT3X3, OPT3X3_C64 = range(6)
 
 
 # The selected kernel's own argument limits (ARM_CMSIS_NN_ARG_ERROR on the target) refuse a plan the route accepts.
@@ -249,6 +249,9 @@ def test_mve_tap_limit_applies_only_where_channelwise_runs(libs, autovectorize):
     (dict(c=1, ch_mult=2), {SCALAR: DW, DSP: DW, MVE: TO_CONV}, DW),
     (dict(c=1, ch_mult=9), {SCALAR: DW, DSP: DW, MVE: TO_CONV}, TO_CONV),
     (dict(c=8, pad=(1, 1)), {SCALAR: DW3X3, DSP: DW3X3, MVE: OPT}, OPT),
+    # In the opt_3x3 entries' gate (16 to 2048 channels): MVE runs the entry, with the scratch its sizer adds.
+    (dict(c=16, pad=(1, 1)), {SCALAR: DW3X3, DSP: DW3X3, MVE: OPT3X3}, OPT3X3),
+    (dict(c=64, pad=(1, 1)), {SCALAR: DW3X3, DSP: DW3X3, MVE: OPT3X3_C64}, OPT3X3_C64),
     (dict(c=8, k=(5, 5), h=9, w=9), {SCALAR: OPT, DSP: OPT, MVE: OPT}, OPT),
     (dict(c=8, n=2), {SCALAR: DW, DSP: DW, MVE: DW}, DW),
     (dict(c=4, ch_mult=2), {SCALAR: DW, DSP: DW, MVE: DW}, DW),
@@ -265,12 +268,16 @@ def test_depthwise_routes_and_scratch_match_the_library(libs, layer, gcc_routes,
             want = armclang_mve if (toolchain == ARMCLANG and isa == MVE) else gcc_routes[isa]
             assert plan.route == want, (toolchain, isa)
             assert plan.route_id == {TO_CONV: b"dw_wrapper_s8:to_conv", DW3X3: b"dw_wrapper_s8:conv_3x3",
-                                     OPT: b"dw_wrapper_s8:opt", DW: b"dw_wrapper_s8:generic"}[want]
+                                     OPT: b"dw_wrapper_s8:opt", DW: b"dw_wrapper_s8:generic",
+                                     OPT3X3: b"dw_wrapper_s8:opt_3x3",
+                                     OPT3X3_C64: b"dw_wrapper_s8:opt_3x3_c64_s1"}[want]
             size = sizers[isa](ctypes.byref(params), ctypes.byref(i), ctypes.byref(f), ctypes.byref(o))
             assert plan.ctx_bytes == size
             assert plan.ctx_role == (CTX_SCRATCH if size > 0 else CTX_NONE)
             assert plan.prepared_bytes == 0
-    assert plan_dw(libs[GCC], target(MVE, autovectorize=1), params, i, f, o)[1].route == gcc_routes[MVE]
+    # ARM_MATH_AUTOVECTORIZE compiles the opt_3x3 entries out, so the wrapper runs the opt kernel there.
+    autovec = OPT if gcc_routes[MVE] in (OPT3X3, OPT3X3_C64) else gcc_routes[MVE]
+    assert plan_dw(libs[GCC], target(MVE, autovectorize=1), params, i, f, o)[1].route == autovec
 
 
 def plan_fc(lib, tgt, quant, i, f, o):

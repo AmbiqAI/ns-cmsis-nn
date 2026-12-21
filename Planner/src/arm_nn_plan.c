@@ -324,12 +324,16 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_wrapper_s8(const arm_nn_plan_targe
         [ARM_NN_DW_CONV_S8_ROUTE_3X3] = "arm_depthwise_conv_3x3_s8",
         [ARM_NN_DW_CONV_S8_ROUTE_OPT] = "arm_depthwise_conv_s8_opt",
         [ARM_NN_DW_CONV_S8_ROUTE_GENERIC] = "arm_depthwise_conv_s8",
+        [ARM_NN_DW_CONV_S8_ROUTE_OPT_3X3] = "arm_depthwise_conv_s8_opt_3x3",
+        [ARM_NN_DW_CONV_S8_ROUTE_OPT_3X3_C64_S1] = "arm_depthwise_conv_s8_opt_3x3_c64_s1",
     };
     static const char *const route_ids[] = {
         [ARM_NN_DW_CONV_S8_ROUTE_TO_CONV] = "dw_wrapper_s8:to_conv",
         [ARM_NN_DW_CONV_S8_ROUTE_3X3] = "dw_wrapper_s8:conv_3x3",
         [ARM_NN_DW_CONV_S8_ROUTE_OPT] = "dw_wrapper_s8:opt",
         [ARM_NN_DW_CONV_S8_ROUTE_GENERIC] = "dw_wrapper_s8:generic",
+        [ARM_NN_DW_CONV_S8_ROUTE_OPT_3X3] = "dw_wrapper_s8:opt_3x3",
+        [ARM_NN_DW_CONV_S8_ROUTE_OPT_3X3_C64_S1] = "dw_wrapper_s8:opt_3x3_c64_s1",
     };
     switch (route)
     {
@@ -351,6 +355,11 @@ arm_nn_plan_status arm_nn_plan_depthwise_conv_wrapper_s8(const arm_nn_plan_targe
         break;
     case ARM_NN_DW_CONV_S8_ROUTE_3X3:
         /* The selector already holds the 3x3 kernel's limits. */
+        break;
+    case ARM_NN_DW_CONV_S8_ROUTE_OPT_3X3:
+    case ARM_NN_DW_CONV_S8_ROUTE_OPT_3X3_C64_S1:
+        /* The selector applied the entry's gate, which holds its limits, and the wrapper's buffer covers its scratch. */
+        PLAN_TRY(check_weight_sums(target, output_dims));
         break;
     default:
         return ARM_NN_PLAN_E_UNSUPPORTED;

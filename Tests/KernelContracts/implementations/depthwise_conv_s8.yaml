@@ -4,8 +4,10 @@
 # Regenerate the export with `python3 scripts/check_kernel_implementations.py export`.
 #
 # arm_depthwise_conv_wrapper_s8() tries its routes in this order: to_conv (ARM_MATH_MVEI only), then, when
-# ch_mult == 1, N == 1 and arm_nn_dw_conv_opt_dilation_supported() holds, conv_3x3 (without ARM_MATH_MVEI only)
-# or opt, and generic for every other layer. arm_depthwise_conv_s8_opt() in turn tries planar before channelwise.
+# ch_mult == 1, N == 1 and arm_nn_dw_conv_opt_dilation_supported() holds, conv_3x3 (without ARM_MATH_MVEI only),
+# opt_3x3_c64_s1 or opt_3x3 (ARM_MATH_MVEI without ARM_MATH_AUTOVECTORIZE, layers in the entries' gate) or opt, and
+# generic for every other layer. An opt_3x3 entry that declines (ctx->size below its scratch, including 0) leaves the
+# layer to opt. arm_depthwise_conv_s8_opt() in turn tries planar before channelwise.
 
 family: depthwise_conv_s8
 
@@ -85,7 +87,8 @@ implementations:
       requires: []
       when: >-
         ch_mult == 1, N == 1 and arm_nn_dw_conv_opt_dilation_supported(), and on builds without ARM_MATH_MVEI not
-        the conv_3x3 shape
+        the conv_3x3 shape; on ARM_MATH_MVEI builds without ARM_MATH_AUTOVECTORIZE not a layer in the gate of
+        arm_depthwise_conv_s8_opt_3x3_supported(), unless that entry declines
     requires: []
     buffers:
       - name: scratch
@@ -264,7 +267,13 @@ implementations:
     dtypes: {input_data: int8, filter_data: int8, bias_data: int32, output_data: int8}
     layout: {input_data: NHWC, filter_data: 1HWO, output_data: NHWC}
     entry: arm_depthwise_conv_s8_opt_3x3
-    routed_by: direct
+    routed_by:
+      wrapper: arm_depthwise_conv_wrapper_s8
+      route: dw_wrapper_s8:opt_3x3
+      requires: [mvei, '!autovectorize']
+      when: >-
+        ch_mult == 1, N == 1, arm_nn_dw_conv_opt_dilation_supported() and
+        arm_depthwise_conv_s8_opt_3x3_supported(), and not C_IN 64 with stride.h 1
     requires: [mvei, '!autovectorize']
     eligibility:
       predicate: arm_depthwise_conv_s8_opt_3x3_supported
@@ -327,7 +336,13 @@ implementations:
     dtypes: {input_data: int8, filter_data: int8, bias_data: int32, output_data: int8}
     layout: {input_data: NHWC, filter_data: 1HWO, output_data: NHWC}
     entry: arm_depthwise_conv_s8_opt_3x3_c64_s1
-    routed_by: direct
+    routed_by:
+      wrapper: arm_depthwise_conv_wrapper_s8
+      route: dw_wrapper_s8:opt_3x3_c64_s1
+      requires: [mvei, '!autovectorize']
+      when: >-
+        ch_mult == 1, N == 1, arm_nn_dw_conv_opt_dilation_supported() and
+        arm_depthwise_conv_s8_opt_3x3_c64_s1_supported()
     requires: [mvei, '!autovectorize']
     eligibility:
       predicate: arm_depthwise_conv_s8_opt_3x3_c64_s1_supported

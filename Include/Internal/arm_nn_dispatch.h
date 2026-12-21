@@ -48,11 +48,16 @@ typedef enum
 /** The kernel arm_depthwise_conv_wrapper_s8() calls. */
 typedef enum
 {
-    ARM_NN_DW_CONV_S8_ROUTE_TO_CONV = 0, /**< arm_depthwise_conv_to_conv_s8() (MVE, one input channel) */
-    ARM_NN_DW_CONV_S8_ROUTE_3X3 = 1,     /**< arm_depthwise_conv_3x3_s8() (not MVE) */
-    ARM_NN_DW_CONV_S8_ROUTE_OPT = 2,     /**< arm_depthwise_conv_s8_opt() */
-    ARM_NN_DW_CONV_S8_ROUTE_GENERIC = 3  /**< arm_depthwise_conv_s8() */
+    ARM_NN_DW_CONV_S8_ROUTE_TO_CONV = 0,        /**< arm_depthwise_conv_to_conv_s8() (MVE, one input channel) */
+    ARM_NN_DW_CONV_S8_ROUTE_3X3 = 1,            /**< arm_depthwise_conv_3x3_s8() (not MVE) */
+    ARM_NN_DW_CONV_S8_ROUTE_OPT = 2,            /**< arm_depthwise_conv_s8_opt() */
+    ARM_NN_DW_CONV_S8_ROUTE_GENERIC = 3,        /**< arm_depthwise_conv_s8() */
+    ARM_NN_DW_CONV_S8_ROUTE_OPT_3X3 = 4,        /**< arm_depthwise_conv_s8_opt_3x3() (MVE, not AUTOVECTORIZE) */
+    ARM_NN_DW_CONV_S8_ROUTE_OPT_3X3_C64_S1 = 5, /**< arm_depthwise_conv_s8_opt_3x3_c64_s1() (MVE, not AUTOVECTORIZE) */
 } arm_nn_dw_conv_s8_route;
+/* An opt_3x3 entry declines when ctx->size is below its scratch, including ctx->size 0, and the wrapper then runs
+   arm_depthwise_conv_s8_opt(): the route is the kernel a buffer sized by
+   arm_depthwise_conv_wrapper_s8_get_buffer_size() runs. */
 
 /** The path arm_depthwise_conv_s8_opt() runs. */
 typedef enum
@@ -131,6 +136,16 @@ arm_nn_depthwise_conv_wrapper_s8_select(const cmsis_nn_dw_conv_params *dw_conv_p
             dw_conv_params->padding.w <= 1 && dw_conv_params->dilation.w == 1 && dw_conv_params->dilation.h == 1)
         {
             return ARM_NN_DW_CONV_S8_ROUTE_3X3;
+        }
+#elif !ARM_NN_ROUTE_AUTOVECTORIZE
+        /* A layer in the gate of a direct 3x3 entry runs it, with the same output and weight sums as
+           arm_depthwise_conv_s8_opt() and the scratch arm_depthwise_conv_wrapper_s8_get_buffer_size() adds for it. The
+           filter size rejects most layers before the rest of the gate is read. */
+        if (filter_dims->w == 3 && filter_dims->h == 3 &&
+            arm_depthwise_conv_s8_opt_3x3_supported(dw_conv_params, input_dims, filter_dims, output_dims))
+        {
+            return input_dims->c == 64 && dw_conv_params->stride.h == 1 ? ARM_NN_DW_CONV_S8_ROUTE_OPT_3X3_C64_S1
+                                                                        : ARM_NN_DW_CONV_S8_ROUTE_OPT_3X3;
         }
 #endif
         return ARM_NN_DW_CONV_S8_ROUTE_OPT;

@@ -23,7 +23,7 @@
  * Description:  Wrapper API to select appropriate depthwise conv API based
  *               on dimensions.
  *
- * $Date:        8 November 2026
+ * $Date:        21 December 2026
  * $Revision:    V.2.3.0
  *
  * Target :  Arm(R) M-Profile Architecture
@@ -120,7 +120,9 @@ arm_cmsis_nn_status arm_depthwise_conv_wrapper_s8(const cmsis_nn_context *ctx,
                                                   const cmsis_nn_dims *output_dims,
                                                   int8_t *output)
 {
-    switch (arm_nn_depthwise_conv_wrapper_s8_select(dw_conv_params, input_dims, filter_dims, output_dims))
+    const arm_nn_dw_conv_s8_route route =
+        arm_nn_depthwise_conv_wrapper_s8_select(dw_conv_params, input_dims, filter_dims, output_dims);
+    switch (route)
     {
 #if defined(ARM_MATH_MVEI)
     case ARM_NN_DW_CONV_S8_ROUTE_TO_CONV:
@@ -151,57 +153,46 @@ arm_cmsis_nn_status arm_depthwise_conv_wrapper_s8(const cmsis_nn_context *ctx,
                                          output_dims,
                                          output);
 #endif
-    case ARM_NN_DW_CONV_S8_ROUTE_OPT:
-#if defined(ARM_MATH_MVEI)
-        // The direct 3x3 entries apply their full gate, including ctx->size against
-        // arm_depthwise_conv_s8_opt_3x3_get_buffer_size(), and decline with ARM_CMSIS_NN_NO_IMPL_ERROR without writing
-        // the output, so arm_depthwise_conv_s8_opt() below stays the fallback. They take the same weight sums as
-        // arm_depthwise_conv_s8_opt() and their output is identical to it.
-        if (filter_dims->w == 3 && filter_dims->h == 3)
+#if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
+    case ARM_NN_DW_CONV_S8_ROUTE_OPT_3X3:
+    case ARM_NN_DW_CONV_S8_ROUTE_OPT_3X3_C64_S1: {
+        // The entry declines with ARM_CMSIS_NN_NO_IMPL_ERROR, without writing the output, when ctx->size is below its
+        // scratch (a buffer sized before the wrapper took these routes, or ctx->size 0) or a buffer is NULL; then
+        // arm_depthwise_conv_s8_opt() runs the layer, with the same output and weight sums.
+        const arm_cmsis_nn_status status = route == ARM_NN_DW_CONV_S8_ROUTE_OPT_3X3_C64_S1
+            ? arm_depthwise_conv_s8_opt_3x3_c64_s1(ctx,
+                                                   weight_sum_ctx,
+                                                   dw_conv_params,
+                                                   quant_params,
+                                                   input_dims,
+                                                   input,
+                                                   filter_dims,
+                                                   filter,
+                                                   bias_dims,
+                                                   bias,
+                                                   output_dims,
+                                                   output)
+            : arm_depthwise_conv_s8_opt_3x3(ctx,
+                                            weight_sum_ctx,
+                                            dw_conv_params,
+                                            quant_params,
+                                            input_dims,
+                                            input,
+                                            filter_dims,
+                                            filter,
+                                            bias_dims,
+                                            bias,
+                                            output_dims,
+                                            output);
+        if (status != ARM_CMSIS_NN_NO_IMPL_ERROR)
         {
-            const bool c64_s1 = input_dims->c == 64 && dw_conv_params->stride.h == 1;
-            const arm_cmsis_nn_status status = c64_s1 ? arm_depthwise_conv_s8_opt_3x3_c64_s1(ctx,
-                                                                                             weight_sum_ctx,
-                                                                                             dw_conv_params,
-                                                                                             quant_params,
-                                                                                             input_dims,
-                                                                                             input,
-                                                                                             filter_dims,
-                                                                                             filter,
-                                                                                             bias_dims,
-                                                                                             bias,
-                                                                                             output_dims,
-                                                                                             output)
-                                                      : arm_depthwise_conv_s8_opt_3x3(ctx,
-                                                                                      weight_sum_ctx,
-                                                                                      dw_conv_params,
-                                                                                      quant_params,
-                                                                                      input_dims,
-                                                                                      input,
-                                                                                      filter_dims,
-                                                                                      filter,
-                                                                                      bias_dims,
-                                                                                      bias,
-                                                                                      output_dims,
-                                                                                      output);
-            if (status != ARM_CMSIS_NN_NO_IMPL_ERROR)
-            {
-                return status;
-            }
+            return status;
         }
+        break;
+    }
 #endif
-        return arm_depthwise_conv_s8_opt(ctx,
-                                         weight_sum_ctx,
-                                         dw_conv_params,
-                                         quant_params,
-                                         input_dims,
-                                         input,
-                                         filter_dims,
-                                         filter,
-                                         bias_dims,
-                                         bias,
-                                         output_dims,
-                                         output);
+    case ARM_NN_DW_CONV_S8_ROUTE_OPT:
+        break;
     default:
         return arm_depthwise_conv_s8(ctx,
                                      dw_conv_params,
@@ -215,6 +206,20 @@ arm_cmsis_nn_status arm_depthwise_conv_wrapper_s8(const cmsis_nn_context *ctx,
                                      output_dims,
                                      output);
     }
+
+    /* The opt route, and a 3x3 layer whose entry declined. */
+    return arm_depthwise_conv_s8_opt(ctx,
+                                     weight_sum_ctx,
+                                     dw_conv_params,
+                                     quant_params,
+                                     input_dims,
+                                     input,
+                                     filter_dims,
+                                     filter,
+                                     bias_dims,
+                                     bias,
+                                     output_dims,
+                                     output);
 }
 
 /**

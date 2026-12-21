@@ -539,6 +539,8 @@ def test_buffer_bytes_needs_the_manifest(cache):
 ROUTE_NAMES = {
     "dw_wrapper_s8:to_conv": "ARM_NN_DW_CONV_S8_ROUTE_TO_CONV", "dw_wrapper_s8:conv_3x3": "ARM_NN_DW_CONV_S8_ROUTE_3X3",
     "dw_wrapper_s8:opt": "ARM_NN_DW_CONV_S8_ROUTE_OPT", "dw_wrapper_s8:generic": "ARM_NN_DW_CONV_S8_ROUTE_GENERIC",
+    "dw_wrapper_s8:opt_3x3": "ARM_NN_DW_CONV_S8_ROUTE_OPT_3X3",
+    "dw_wrapper_s8:opt_3x3_c64_s1": "ARM_NN_DW_CONV_S8_ROUTE_OPT_3X3_C64_S1",
     "fc_wrapper_s8:per_channel": "ARM_NN_FC_S8_ROUTE_PER_CHANNEL",
     "fc_wrapper_s8:per_tensor": "ARM_NN_FC_S8_ROUTE_PER_TENSOR",
     "dw_opt_s8:planar": "ARM_NN_DW_OPT_S8_ROUTE_PLANAR", "dw_opt_s8:channelwise": "ARM_NN_DW_OPT_S8_ROUTE_CHANNELWISE",
@@ -587,7 +589,8 @@ def test_direct_entries_have_no_route_value(planner):
 def test_a_plan_without_a_manifest_keeps_the_value_but_no_name(cache):
     bare = Planner(build_planner(ROOT, "gcc", cache_dir=cache), "gcc")
     plan = bare.depthwise_conv_wrapper_s8(Target("mve"), **DW_GRID[0])
-    assert (plan.route, plan.route_value, plan.route_name) == ("dw_wrapper_s8:opt", 2, None)
+    # DW_GRID[0] is in the opt_3x3 entry's gate, which the MVE wrapper routes to.
+    assert (plan.route, plan.route_value, plan.route_name) == ("dw_wrapper_s8:opt_3x3", 4, None)
 
 
 @pytest.mark.parametrize("edit, match", [

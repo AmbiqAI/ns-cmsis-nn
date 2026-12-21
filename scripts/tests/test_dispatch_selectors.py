@@ -92,7 +92,9 @@ int main(int argc, char **argv)
 
 # The MVE opt scratch the dw_opt selector compares against, built for the host.
 SIZER_SOURCES = [ROOT / "Source" / "ConvolutionFunctions" / "arm_depthwise_conv_get_buffer_sizes_s8.c",
-                 ROOT / "Source" / "ConvolutionFunctions" / "arm_convolve_get_buffer_sizes_s8.c"]
+                 ROOT / "Source" / "ConvolutionFunctions" / "arm_convolve_get_buffer_sizes_s8.c",
+                 # The depthwise sizers and selector apply the opt_3x3 entries' gate, which is plain C.
+                 ROOT / "Source" / "ConvolutionFunctions" / "arm_depthwise_conv_s8_opt_3x3.c"]
 
 # Route enums, in arm_nn_dispatch.h order.
 FAST, ONE, ONE_X_N, OUT, SMALL_CIN, C16, CONV = range(7)

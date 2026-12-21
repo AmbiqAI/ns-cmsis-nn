@@ -21,3 +21,14 @@ add_cmsis_nn_unit_test_executable(test_arm_depthwise_conv_s8_opt)
 target_sources(test_arm_depthwise_conv_s8_opt PRIVATE
     Unity/unity_test_arm_depthwise_conv_s8_opt.c
     Unity/TestRunner/unity_test_arm_depthwise_conv_s8_opt_runner.c)
+
+# dw3_wrapper_arm_depthwise_conv_s8_opt checks which kernel arm_depthwise_conv_wrapper_s8() ran: the output is the same
+# on every route. The suite wraps the kernels the wrapper calls, which are calls between the library's objects, to see
+# that. GNU ld and LLD support --wrap; Apple's ld64 does not, and there the test is ignored.
+if(CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang)$" AND NOT APPLE)
+    target_link_options(test_arm_depthwise_conv_s8_opt PRIVATE
+        "LINKER:--wrap=arm_depthwise_conv_s8_opt_3x3"
+        "LINKER:--wrap=arm_depthwise_conv_s8_opt_3x3_c64_s1"
+        "LINKER:--wrap=arm_depthwise_conv_s8_opt")
+    target_compile_definitions(test_arm_depthwise_conv_s8_opt PRIVATE DW3_ROUTE_COUNTS)
+endif()

@@ -2172,8 +2172,7 @@ static void planar_case(int32_t ih,
        them, so an untouched remainder shows which path arm_depthwise_conv_s8_opt() took. */
     if (expect_planar)
     {
-        const int32_t plane =
-            arm_nn_depthwise_conv_s8_planar_bytes(&params, &input_dims, &filter_dims, &output_dims);
+        const int32_t plane = arm_nn_depthwise_conv_s8_planar_bytes(&params, &input_dims, &filter_dims, &output_dims);
         TEST_ASSERT_TRUE(plane > 0 && plane <= size);
         for (int32_t i = plane; i < size; i++)
         {
@@ -2245,14 +2244,14 @@ void planar_shapes_arm_depthwise_conv_s8_opt(void)
     const int32_t shapes[][9] = {
         {48, 48, 8, 3, 3, 1, 1, 1, 1},  /* VWW DW1 */
         {1, 240, 14, 1, 3, 1, 0, 1, 1}, /* tcn32 */
-        {1, 240, 8, 1, 3, 2, 0, 2, 1},   {1, 240, 8, 1, 3, 4, 0, 4, 1},  {1, 240, 8, 1, 3, 8, 0, 8, 1},
+        {1, 240, 8, 1, 3, 2, 0, 2, 1},  {1, 240, 8, 1, 3, 4, 0, 4, 1},   {1, 240, 8, 1, 3, 8, 0, 8, 1},
         {1, 256, 16, 1, 9, 1, 0, 4, 1}, /* heart-arr */
-        {1, 128, 24, 1, 9, 1, 0, 4, 1},  {1, 64, 32, 1, 9, 1, 0, 4, 1},  {1, 32, 40, 1, 9, 1, 0, 4, 0},
+        {1, 128, 24, 1, 9, 1, 0, 4, 1}, {1, 64, 32, 1, 9, 1, 0, 4, 1},   {1, 32, 40, 1, 9, 1, 0, 4, 0},
         {1, 256, 1, 1, 7, 1, 0, 3, 1}, /* heart-seg */
-        {1, 256, 16, 1, 7, 2, 0, 6, 1},  {1, 256, 24, 1, 7, 4, 0, 12, 1}, {1, 256, 32, 1, 7, 8, 0, 24, 0},
-        {7, 9, 5, 3, 3, 1, 1, 1, 1},     {9, 17, 16, 5, 5, 1, 2, 2, 1},  {6, 23, 3, 3, 3, 2, 1, 2, 1},
-        {1, 11, 6, 1, 5, 1, 0, 0, 0},    {1, 100, 3, 1, 16, 5, 0, 37, 1}, {1, 9, 1, 1, 7, 1, 0, 3, 1},
-        {1, 64, 33, 1, 7, 1, 0, 3, 0},   {1, 40, 17, 1, 5, 1, 0, 2, 1},  {3, 31, 2, 3, 3, 1, 0, 1, 1},
+        {1, 256, 16, 1, 7, 2, 0, 6, 1}, {1, 256, 24, 1, 7, 4, 0, 12, 1}, {1, 256, 32, 1, 7, 8, 0, 24, 0},
+        {7, 9, 5, 3, 3, 1, 1, 1, 1},    {9, 17, 16, 5, 5, 1, 2, 2, 1},   {6, 23, 3, 3, 3, 2, 1, 2, 1},
+        {1, 11, 6, 1, 5, 1, 0, 0, 0},   {1, 100, 3, 1, 16, 5, 0, 37, 1}, {1, 9, 1, 1, 7, 1, 0, 3, 1},
+        {1, 64, 33, 1, 7, 1, 0, 3, 0},  {1, 40, 17, 1, 5, 1, 0, 2, 1},   {3, 31, 2, 3, 3, 1, 0, 1, 1},
     };
     for (size_t i = 0; i < sizeof(shapes) / sizeof(shapes[0]); i++)
     {
@@ -2522,9 +2521,10 @@ void planar_size_overflow_arm_depthwise_conv_s8_opt(void)
     const cmsis_nn_context wsum = {planar_wsum, (int32_t)sizeof(planar_wsum)};
     memset(planar_scratch, 0x3C, sizeof(planar_scratch));
     memset(planar_out, 0x5A, sizeof(planar_out));
-    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_NO_IMPL_ERROR,
-                      arm_nn_depthwise_conv_s8_planar(
-                          &ctx, &wsum, &params, &quant, &input_dims, planar_in, &filter_dims, planar_ker, &output_dims, planar_out));
+    TEST_ASSERT_EQUAL(
+        ARM_CMSIS_NN_NO_IMPL_ERROR,
+        arm_nn_depthwise_conv_s8_planar(
+            &ctx, &wsum, &params, &quant, &input_dims, planar_in, &filter_dims, planar_ker, &output_dims, planar_out));
     for (size_t i = 0; i < sizeof(planar_out); i++)
     {
         TEST_ASSERT_EQUAL_INT8(0x5A, planar_out[i]);
@@ -2543,9 +2543,10 @@ void planar_size_overflow_arm_depthwise_conv_s8_opt(void)
                                                  .dilation = {128, 1},
                                                  .activation = {-128, 127}};
     const cmsis_nn_dims wide_in = {1, INT32_MAX, INT32_MAX, 1}, wide_filter = {1, INT32_MAX, INT32_MAX, 1};
-    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_NO_IMPL_ERROR,
-                      arm_nn_depthwise_conv_s8_planar(
-                          &ctx, &wsum, &wide_params, &quant, &wide_in, planar_in, &wide_filter, planar_ker, &wide_in, planar_out));
+    TEST_ASSERT_EQUAL(
+        ARM_CMSIS_NN_NO_IMPL_ERROR,
+        arm_nn_depthwise_conv_s8_planar(
+            &ctx, &wsum, &wide_params, &quant, &wide_in, planar_in, &wide_filter, planar_ker, &wide_in, planar_out));
     for (size_t i = 0; i < sizeof(planar_out); i++)
     {
         TEST_ASSERT_EQUAL_INT8(0x5A, planar_out[i]);
@@ -2572,9 +2573,10 @@ void planar_small_context_arm_depthwise_conv_s8_opt(void)
     const cmsis_nn_context wsum = {planar_wsum, (int32_t)sizeof(planar_wsum)};
     memset(planar_scratch, 0x3C, sizeof(planar_scratch));
     memset(planar_out, 0x5A, sizeof(planar_out));
-    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_NO_IMPL_ERROR,
-                      arm_nn_depthwise_conv_s8_planar(
-                          &ctx, &wsum, &params, &quant, &input_dims, planar_in, &filter_dims, planar_ker, &output_dims, planar_out));
+    TEST_ASSERT_EQUAL(
+        ARM_CMSIS_NN_NO_IMPL_ERROR,
+        arm_nn_depthwise_conv_s8_planar(
+            &ctx, &wsum, &params, &quant, &input_dims, planar_in, &filter_dims, planar_ker, &output_dims, planar_out));
     for (size_t i = 0; i < sizeof(planar_out); i++)
     {
         TEST_ASSERT_EQUAL_INT8(0x5A, planar_out[i]);
@@ -2584,9 +2586,10 @@ void planar_small_context_arm_depthwise_conv_s8_opt(void)
         TEST_ASSERT_EQUAL_INT8(0x3C, planar_scratch[i]);
     }
     const cmsis_nn_context fits = {planar_scratch, 131};
-    TEST_ASSERT_EQUAL(ARM_CMSIS_NN_SUCCESS,
-                      arm_nn_depthwise_conv_s8_planar(
-                          &fits, &wsum, &params, &quant, &input_dims, planar_in, &filter_dims, planar_ker, &output_dims, planar_out));
+    TEST_ASSERT_EQUAL(
+        ARM_CMSIS_NN_SUCCESS,
+        arm_nn_depthwise_conv_s8_planar(
+            &fits, &wsum, &params, &quant, &input_dims, planar_in, &filter_dims, planar_ker, &output_dims, planar_out));
 #endif
 }
 
@@ -2810,15 +2813,8 @@ static void dw3_case(const dw3_shape *s, int32_t input_offset, int32_t output_of
                                             dw3_bias,
                                             &output_dims,
                                             dw3_ref));
-    (void)arm_depthwise_convolve_weight_sum(dw3_wsum,
-                                            dw3_scratch,
-                                            dw3_ker,
-                                            &params,
-                                            &input_dims,
-                                            &filter_dims,
-                                            &output_dims,
-                                            input_offset,
-                                            dw3_bias);
+    (void)arm_depthwise_convolve_weight_sum(
+        dw3_wsum, dw3_scratch, dw3_ker, &params, &input_dims, &filter_dims, &output_dims, input_offset, dw3_bias);
     const cmsis_nn_context wsum = {dw3_wsum, s->ch * (int32_t)sizeof(int32_t)};
 
     /* The documented scratch where it suffices, else the documented minimum; the buffer start is misaligned by a
@@ -2839,17 +2835,17 @@ static void dw3_case(const dw3_shape *s, int32_t input_offset, int32_t output_of
     const cmsis_nn_context opt_ctx = {dw3_scratch, opt_size};
     TEST_ASSERT_EQUAL(ARM_CMSIS_NN_SUCCESS,
                       arm_depthwise_conv_s8_opt_channelwise(&opt_ctx,
-                                                           &wsum,
-                                                           &params,
-                                                           &quant,
-                                                           &input_dims,
-                                                           dw3_in,
-                                                           &filter_dims,
-                                                           dw3_ker,
-                                                           &bias_dims,
-                                                           dw3_bias,
-                                                           &output_dims,
-                                                           dw3_out));
+                                                            &wsum,
+                                                            &params,
+                                                            &quant,
+                                                            &input_dims,
+                                                            dw3_in,
+                                                            &filter_dims,
+                                                            dw3_ker,
+                                                            &bias_dims,
+                                                            dw3_bias,
+                                                            &output_dims,
+                                                            dw3_out));
     TEST_ASSERT_EQUAL_INT8_ARRAY(dw3_ref, dw3_out, out_bytes);
 
     const dw3_entry_fn entries[] = {arm_depthwise_conv_s8_opt_3x3, arm_depthwise_conv_s8_opt_3x3_c64_s1};
@@ -2910,20 +2906,13 @@ void dw3_shapes_arm_depthwise_conv_s8_opt(void)
     /* ih, iw, ch, stride_y, stride_x, pad_y, pad_x, oh, ow, exact scratch */
     const dw3_shape shapes[] = {
         /* Partial vectors on either side of a 64-channel packing pass, including #814. */
-        {7, 9, 17, 1, 1, 1, 1, 0, 0, 1},
-        {7, 9, 18, 2, 1, 1, 1, 0, 0, 1},
-        {7, 9, 19, 1, 2, 1, 1, 0, 0, 1},
-        {7, 9, 63, 2, 2, 1, 1, 0, 0, 1},
-        {7, 9, 65, 1, 1, 1, 1, 0, 0, 1},
-        {7, 9, 66, 2, 1, 1, 1, 0, 0, 1},
-        {7, 9, 67, 1, 2, 1, 1, 0, 0, 1},
-        {7, 9, 80, 1, 1, 1, 1, 0, 0, 1},
-        {7, 9, 81, 1, 1, 1, 1, 0, 0, 1},
-        {7, 9, 82, 1, 1, 1, 1, 0, 0, 1},
-        {7, 9, 83, 2, 2, 1, 1, 0, 0, 1},
-        {7, 9, 84, 1, 1, 1, 1, 0, 0, 1},
-        {7, 9, 127, 1, 1, 1, 1, 0, 0, 1},
-        {7, 9, 129, 1, 1, 1, 1, 0, 0, 1},
+        {7, 9, 17, 1, 1, 1, 1, 0, 0, 1},     {7, 9, 18, 2, 1, 1, 1, 0, 0, 1},
+        {7, 9, 19, 1, 2, 1, 1, 0, 0, 1},     {7, 9, 63, 2, 2, 1, 1, 0, 0, 1},
+        {7, 9, 65, 1, 1, 1, 1, 0, 0, 1},     {7, 9, 66, 2, 1, 1, 1, 0, 0, 1},
+        {7, 9, 67, 1, 2, 1, 1, 0, 0, 1},     {7, 9, 80, 1, 1, 1, 1, 0, 0, 1},
+        {7, 9, 81, 1, 1, 1, 1, 0, 0, 1},     {7, 9, 82, 1, 1, 1, 1, 0, 0, 1},
+        {7, 9, 83, 2, 2, 1, 1, 0, 0, 1},     {7, 9, 84, 1, 1, 1, 1, 0, 0, 1},
+        {7, 9, 127, 1, 1, 1, 1, 0, 0, 1},    {7, 9, 129, 1, 1, 1, 1, 0, 0, 1},
         {25, 5, 64, 1, 1, 1, 1, 0, 0, 0},    /* KWS DS-CNN, output_y % 3 == 1 */
         {12, 12, 64, 1, 1, 1, 1, 0, 0, 0},   /* VWW dw9, output_y % 3 == 0 */
         {12, 12, 64, 2, 2, 0, 0, 6, 6, 0},   /* VWW dw11, SAME: bottom and right padding only */
@@ -2932,26 +2921,19 @@ void dw3_shapes_arm_depthwise_conv_s8_opt(void)
         {16, 32, 32, 1, 1, 1, 1, 0, 0, 0},   /* VWW dw5 24x24x32, reduced to 16 x 32 */
         {32, 32, 16, 2, 2, 0, 0, 16, 16, 0}, /* VWW dw3, reduced */
         {11, 7, 16, 1, 1, 1, 1, 0, 0, 0},    /* output_y % 3 == 2 */
-        {10, 9, 16, 2, 2, 1, 1, 0, 0, 0},
-        {4, 4, 16, 1, 1, 1, 1, 0, 0, 0}, /* 16 output pixels */
-        {10, 13, 32, 1, 2, 1, 0, 0, 0, 0},
-        {9, 6, 36, 2, 1, 0, 1, 0, 0, 0},
-        {7, 11, 64, 1, 2, 1, 1, 0, 0, 0},
-        {11, 5, 64, 2, 1, 1, 0, 0, 0, 0},
-        {8, 6, 64, 1, 1, 0, 1, 0, 0, 0},
-        {9, 4, 64, 1, 1, 1, 0, 0, 0, 0},
-        {5, 8, 64, 1, 1, 1, 1, 0, 0, 1},
-        {3, 6, 64, 1, 1, 1, 1, 0, 0, 0}, /* 3 output rows: one row block */
-        {8, 5, 68, 1, 1, 1, 1, 0, 0, 0}, /* channel passes 64 + 4 */
-        {9, 9, 68, 2, 2, 1, 1, 0, 0, 0},
-        {4, 6, 128, 1, 1, 1, 1, 0, 0, 0},
-        {9, 9, 128, 2, 2, 0, 0, 0, 0, 0},
-        {4, 4, 192, 1, 1, 1, 1, 0, 0, 0},   /* three channel passes */
-        {6, 24, 68, 1, 1, 1, 1, 0, 0, 0},   /* W x C > 1440: the documented minimum scratch */
-        {5, 48, 32, 2, 1, 1, 1, 0, 0, 1},   /* W x C > 1440 */
-        {8, 8, 16, 1, 1, 1, 1, 0, 0, 0},    /* last window centre on the last input column */
-        {7, 9, 36, 1, 2, 1, 1, 0, 0, 1},    /* stride 2: last centre on the last column */
-        {6, 3, 16, 1, 1, 1, 1, 0, 0, 0},    /* input W 3: both edges in one window */
+        {10, 9, 16, 2, 2, 1, 1, 0, 0, 0},    {4, 4, 16, 1, 1, 1, 1, 0, 0, 0}, /* 16 output pixels */
+        {10, 13, 32, 1, 2, 1, 0, 0, 0, 0},   {9, 6, 36, 2, 1, 0, 1, 0, 0, 0},
+        {7, 11, 64, 1, 2, 1, 1, 0, 0, 0},    {11, 5, 64, 2, 1, 1, 0, 0, 0, 0},
+        {8, 6, 64, 1, 1, 0, 1, 0, 0, 0},     {9, 4, 64, 1, 1, 1, 0, 0, 0, 0},
+        {5, 8, 64, 1, 1, 1, 1, 0, 0, 1},     {3, 6, 64, 1, 1, 1, 1, 0, 0, 0}, /* 3 output rows: one row block */
+        {8, 5, 68, 1, 1, 1, 1, 0, 0, 0},                                      /* channel passes 64 + 4 */
+        {9, 9, 68, 2, 2, 1, 1, 0, 0, 0},     {4, 6, 128, 1, 1, 1, 1, 0, 0, 0},
+        {9, 9, 128, 2, 2, 0, 0, 0, 0, 0},    {4, 4, 192, 1, 1, 1, 1, 0, 0, 0}, /* three channel passes */
+        {6, 24, 68, 1, 1, 1, 1, 0, 0, 0}, /* W x C > 1440: the documented minimum scratch */
+        {5, 48, 32, 2, 1, 1, 1, 0, 0, 1}, /* W x C > 1440 */
+        {8, 8, 16, 1, 1, 1, 1, 0, 0, 0},  /* last window centre on the last input column */
+        {7, 9, 36, 1, 2, 1, 1, 0, 0, 1},  /* stride 2: last centre on the last column */
+        {6, 3, 16, 1, 1, 1, 1, 0, 0, 0},  /* input W 3: both edges in one window */
         {3, 13, 16, 1, 2, 1, 0, 0, 0, 0},
     };
     for (size_t i = 0; i < sizeof(shapes) / sizeof(shapes[0]); i++)
@@ -3187,10 +3169,54 @@ static void dw3_declines(const dw3_entry_fn entry, const int32_t ch)
     }
 }
 
-/* arm_depthwise_conv_wrapper_s8() on a 3x3 layer: with the wrapper's own scratch size (which on MVE covers the
-   direct 3x3 entries it tries first) and with only the arm_depthwise_conv_s8_opt() size (on which the entries
-   decline and the wrapper falls back), the output must equal arm_depthwise_conv_s8()'s. */
-static void dw3_wrapper_case(const dw3_shape *s, int32_t opt_size_only)
+/* Which kernel arm_depthwise_conv_wrapper_s8() ran. The test is linked with -Wl,--wrap for the two direct 3x3 entries
+   and arm_depthwise_conv_s8_opt() (DW3_ROUTE_COUNTS, see this suite's CMakeLists.txt), so the wrapper's calls into
+   them, which are calls between library objects, reach the counters below first. The output alone cannot tell the
+   routes apart: it is byte-identical on every one. */
+typedef enum
+{
+    DW3_RAN_NONE = 0,
+    DW3_RAN_3X3,
+    DW3_RAN_3X3_C64_S1,
+    DW3_RAN_OPT
+} dw3_ran;
+static dw3_ran dw3_last_ran;
+
+#if defined(DW3_ROUTE_COUNTS)
+    #define DW3_KERNEL_ARGS                                                                                            \
+        const cmsis_nn_context *ctx, const cmsis_nn_context *weight_sum_ctx, const cmsis_nn_dw_conv_params *p,         \
+            const cmsis_nn_per_channel_quant_params *q, const cmsis_nn_dims *input_dims, const int8_t *input,          \
+            const cmsis_nn_dims *filter_dims, const int8_t *filter, const cmsis_nn_dims *bias_dims,                    \
+            const int32_t *bias, const cmsis_nn_dims *output_dims, int8_t *output
+    #define DW3_KERNEL_PASS                                                                                            \
+        ctx, weight_sum_ctx, p, q, input_dims, input, filter_dims, filter, bias_dims, bias, output_dims, output
+    #define DW3_COUNTED(name, ran)                                                                                     \
+        arm_cmsis_nn_status __real_##name(DW3_KERNEL_ARGS);                                                            \
+        arm_cmsis_nn_status __wrap_##name(DW3_KERNEL_ARGS);                                                            \
+        arm_cmsis_nn_status __wrap_##name(DW3_KERNEL_ARGS)                                                             \
+        {                                                                                                              \
+            const arm_cmsis_nn_status status = __real_##name(DW3_KERNEL_PASS);                                         \
+            if (status == ARM_CMSIS_NN_SUCCESS)                                                                        \
+            {                                                                                                          \
+                dw3_last_ran = (ran);                                                                                  \
+            }                                                                                                          \
+            return status;                                                                                             \
+        }
+DW3_COUNTED(arm_depthwise_conv_s8_opt_3x3, DW3_RAN_3X3)
+DW3_COUNTED(arm_depthwise_conv_s8_opt_3x3_c64_s1, DW3_RAN_3X3_C64_S1)
+DW3_COUNTED(arm_depthwise_conv_s8_opt, DW3_RAN_OPT)
+#endif
+
+typedef enum
+{
+    DW3_SIZE_WRAPPER, /* arm_depthwise_conv_wrapper_s8_get_buffer_size() */
+    DW3_SIZE_OPT, /* arm_depthwise_conv_s8_opt_get_buffer_size(), the size before the wrapper took the 3x3 entries */
+    DW3_SIZE_ZERO /* the wrapper's buffer with ctx->size 0, which the opt kernel accepts as unknown */
+} dw3_size_mode;
+
+/* arm_depthwise_conv_wrapper_s8() on a 3x3 layer: the output must equal arm_depthwise_conv_s8()'s, and on MVE the
+   kernel that ran must be the expected one. Returns the kernel that ran. */
+static dw3_ran dw3_wrapper_case(const dw3_shape *s, const bool in_gate, const dw3_size_mode mode)
 {
     cmsis_nn_dims input_dims, filter_dims, bias_dims, output_dims;
     dw3_dims(s, &input_dims, &filter_dims, &bias_dims, &output_dims);
@@ -3226,20 +3252,23 @@ static void dw3_wrapper_case(const dw3_shape *s, int32_t opt_size_only)
     const int32_t wrapper_size =
         arm_depthwise_conv_wrapper_s8_get_buffer_size(&params, &input_dims, &filter_dims, &output_dims);
     const int32_t opt_size = arm_depthwise_conv_s8_opt_get_buffer_size(&input_dims, &filter_dims);
-    TEST_ASSERT_TRUE(wrapper_size >= 0 && opt_size >= 0);
-#if defined(ARM_MATH_MVEI)
     const int32_t need = arm_depthwise_conv_s8_opt_3x3_get_buffer_size(&input_dims);
-    TEST_ASSERT_EQUAL_INT32(need > opt_size ? need : opt_size, wrapper_size);
-    TEST_ASSERT_EQUAL_INT32(
-        wrapper_size,
-        arm_depthwise_conv_wrapper_s8_get_buffer_size_mve(&params, &input_dims, &filter_dims, &output_dims));
+    TEST_ASSERT_TRUE(wrapper_size >= 0 && opt_size >= 0 && need >= 0);
+    TEST_ASSERT_EQUAL(in_gate,
+                      arm_depthwise_conv_s8_opt_3x3_supported(&params, &input_dims, &filter_dims, &output_dims));
+#if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
+    TEST_ASSERT_EQUAL_INT32(in_gate && need > opt_size ? need : opt_size, wrapper_size);
+#elif defined(ARM_MATH_MVEI)
+    TEST_ASSERT_EQUAL_INT32(opt_size, wrapper_size); /* the 3x3 entries are compiled out */
 #endif
-    const int32_t size = opt_size_only ? opt_size : wrapper_size;
-    TEST_ASSERT_TRUE(size <= DW3_MAX_SCRATCH);
+    const int32_t buf_size = mode == DW3_SIZE_OPT ? opt_size : wrapper_size;
+    const int32_t size = mode == DW3_SIZE_ZERO ? 0 : buf_size;
+    TEST_ASSERT_TRUE(buf_size <= DW3_MAX_SCRATCH);
 
     memset(dw3_out, 0x5A, sizeof(dw3_out));
     memset(dw3_scratch, 0x3C, sizeof(dw3_scratch));
-    const cmsis_nn_context ctx = {size > 0 ? dw3_scratch + DW3_GUARD : NULL, size};
+    const cmsis_nn_context ctx = {buf_size > 0 ? dw3_scratch + DW3_GUARD : NULL, size};
+    dw3_last_ran = DW3_RAN_NONE;
     const arm_cmsis_nn_status status = arm_depthwise_conv_wrapper_s8(&ctx,
                                                                      &wsum,
                                                                      &params,
@@ -3252,9 +3281,21 @@ static void dw3_wrapper_case(const dw3_shape *s, int32_t opt_size_only)
                                                                      dw3_bias,
                                                                      &output_dims,
                                                                      dw3_out + DW3_GUARD);
-    if (status != ARM_CMSIS_NN_SUCCESS || memcmp(dw3_ref, dw3_out + DW3_GUARD, (size_t)out_bytes) != 0)
+    const dw3_ran ran = dw3_last_ran;
+#if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
+    const bool c64_s1 = s->ch == 64 && s->sy == 1;
+    const dw3_ran expected =
+        in_gate && mode != DW3_SIZE_ZERO && need <= size ? (c64_s1 ? DW3_RAN_3X3_C64_S1 : DW3_RAN_3X3) : DW3_RAN_OPT;
+#elif defined(ARM_MATH_MVEI)
+    const dw3_ran expected = DW3_RAN_OPT;
+#else
+    /* Without MVE a 3x3 layer takes arm_depthwise_conv_3x3_s8() or arm_depthwise_conv_s8_opt(), never the entries. */
+    const dw3_ran expected = ran == DW3_RAN_OPT ? DW3_RAN_OPT : DW3_RAN_NONE;
+#endif
+    if (status != ARM_CMSIS_NN_SUCCESS || ran != expected ||
+        memcmp(dw3_ref, dw3_out + DW3_GUARD, (size_t)out_bytes) != 0)
     {
-        printf("dw3 wrapper: %dx%dx%d stride %d,%d pad %d,%d scratch %d\n",
+        printf("dw3 wrapper: %dx%dx%d stride %d,%d pad %d,%d ctx->size %d: ran %d, expected %d\n",
                (int)s->ih,
                (int)s->iw,
                (int)s->ch,
@@ -3262,57 +3303,121 @@ static void dw3_wrapper_case(const dw3_shape *s, int32_t opt_size_only)
                (int)s->sx,
                (int)s->pad_y,
                (int)s->pad_x,
-               (int)size);
+               (int)size,
+               (int)ran,
+               (int)expected);
     }
     TEST_ASSERT_EQUAL(ARM_CMSIS_NN_SUCCESS, status);
+#if defined(DW3_ROUTE_COUNTS)
+    TEST_ASSERT_EQUAL_INT(expected, ran);
+#endif
     TEST_ASSERT_EQUAL_INT8_ARRAY(dw3_ref, dw3_out + DW3_GUARD, out_bytes);
     dw3_check_untouched(dw3_out, DW3_GUARD, 0x5A);
     dw3_check_untouched(dw3_out + DW3_GUARD + out_bytes, DW3_GUARD, 0x5A);
-    dw3_check_untouched(dw3_scratch + DW3_GUARD + size, DW3_GUARD, 0x3C);
+    dw3_check_untouched(dw3_scratch + DW3_GUARD + buf_size, DW3_GUARD, 0x3C);
+    return ran;
 }
 
 void dw3_wrapper_arm_depthwise_conv_s8_opt(void)
 {
-    /* ih, iw, ch, stride_y, stride_x, pad_y, pad_x, oh, ow, exact scratch (unused) */
-    const dw3_shape shapes[] = {
-        {25, 5, 64, 1, 1, 1, 1, 0, 0, 0},    /* KWS DS-CNN: the c64_s1 entry */
-        {12, 12, 64, 2, 2, 0, 0, 6, 6, 0},   /* 64 channels, stride 2: the general entry */
-        {24, 24, 32, 2, 2, 0, 0, 12, 12, 0}, /* VWW dw7 */
-        {11, 7, 16, 1, 1, 1, 1, 0, 0, 0},    /* the smallest channel count in the gate */
-        {9, 9, 68, 2, 2, 1, 1, 0, 0, 0},
-        {6, 24, 68, 1, 1, 1, 1, 0, 0, 0}, /* W x C > 1440: the entries need more than arm_depthwise_conv_s8_opt() */
-        {5, 48, 32, 2, 1, 1, 1, 0, 0, 0}, /* W x C > 1440 */
-        {7, 9, 8, 1, 1, 1, 1, 0, 0, 0},   /* 8 channels: outside the gate, the wrapper's size is unchanged */
-        {4, 9, 32, 1, 1, 0, 1, 0, 0, 0},  /* output H 2, below the gate's 3 rows: the entries decline */
-    };
-    for (size_t i = 0; i < sizeof(shapes) / sizeof(shapes[0]); i++)
+#if !defined(DW3_ROUTE_COUNTS)
+    TEST_IGNORE_MESSAGE("needs -Wl,--wrap to see which kernel the wrapper ran");
+#endif
+    /* ih, iw, ch, stride_y, stride_x, pad_y, pad_x, oh, ow, exact scratch (unused); whether the entries' gate takes it
+     */
+    const struct
     {
-        dw3_wrapper_case(&shapes[i], 0);
-        dw3_wrapper_case(&shapes[i], 1);
+        dw3_shape s;
+        bool in_gate;
+    } cases[] = {
+        {{25, 5, 64, 1, 1, 1, 1, 0, 0, 0}, true},    /* KWS DS-CNN: the c64_s1 entry */
+        {{12, 12, 64, 2, 2, 0, 0, 6, 6, 0}, true},   /* 64 channels, stride 2: the general entry */
+        {{24, 24, 32, 2, 2, 0, 0, 12, 12, 0}, true}, /* VWW dw7 */
+        {{11, 7, 16, 1, 1, 1, 1, 0, 0, 0}, true},    /* the smallest channel count in the gate */
+        {{9, 9, 68, 2, 2, 1, 1, 0, 0, 0}, true},
+        {{6, 24, 68, 1, 1, 1, 1, 0, 0, 0}, true}, /* W x C > 1440: the entries need more than the opt kernel */
+        {{5, 48, 32, 2, 1, 1, 1, 0, 0, 0}, true}, /* W x C > 1440 */
+        {{7, 9, 8, 1, 1, 1, 1, 0, 0, 0}, false},  /* 8 channels: below the gate */
+        {{4, 9, 32, 1, 1, 0, 1, 0, 0, 0}, false}, /* output H 2, below the gate's 3 rows */
+    };
+    int32_t old_size_3x3 = 0, old_size_opt = 0;
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+    {
+        (void)dw3_wrapper_case(&cases[i].s, cases[i].in_gate, DW3_SIZE_WRAPPER);
+        (void)dw3_wrapper_case(&cases[i].s, cases[i].in_gate, DW3_SIZE_ZERO);
+        /* With the size callers used before, the entries run where their scratch fits in it and fall back where it
+           does not (input W x C > 1440). */
+        const dw3_ran ran = dw3_wrapper_case(&cases[i].s, cases[i].in_gate, DW3_SIZE_OPT);
+        if (cases[i].in_gate)
+        {
+            old_size_3x3 += ran != DW3_RAN_OPT;
+            old_size_opt += ran == DW3_RAN_OPT;
+        }
     }
+#if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
+    TEST_ASSERT_EQUAL_INT32(5, old_size_3x3);
+    TEST_ASSERT_EQUAL_INT32(2, old_size_opt);
+#else
+    (void)old_size_3x3;
+    (void)old_size_opt;
+#endif
+}
 
-    /* Outside the gate's shape terms the MVE wrapper sizer sizes for arm_depthwise_conv_s8_opt() alone (on every
-       build: the _mve sizers are plain C for code generators). */
-    const dw3_shape small = {7, 9, 8, 1, 1, 1, 1, 0, 0, 0};
-    cmsis_nn_dims input_dims, filter_dims, bias_dims, output_dims;
-    dw3_dims(&small, &input_dims, &filter_dims, &bias_dims, &output_dims);
-    const cmsis_nn_dw_conv_params params = {.input_offset = 0,
-                                            .output_offset = 0,
-                                            .ch_mult = 1,
-                                            .stride = {1, 1},
-                                            .padding = {1, 1},
-                                            .dilation = {1, 1},
-                                            .activation = {-128, 127}};
-    TEST_ASSERT_EQUAL_INT32(
-        arm_depthwise_conv_s8_opt_get_buffer_size_mve(&input_dims, &filter_dims),
-        arm_depthwise_conv_wrapper_s8_get_buffer_size_mve(&params, &input_dims, &filter_dims, &output_dims));
+/* The wrapper's sizers reserve the 3x3 entries' scratch only for layers the entries run: the kernel's gate and the
+   sizers' share arm_depthwise_conv_s8_opt_3x3_supported(). Every shape here has input W x C > 1440, so reserving
+   the entries' scratch for it would make the size larger than the opt kernel's. Sizers only: no buffers. */
+void dw3_wrapper_size_gate_arm_depthwise_conv_s8_opt(void)
+{
+    /* ih, iw, ch, stride_y, stride_x, pad_y, pad_x, oh, ow, exact scratch (unused); whether the entries' gate takes it
+     */
+    const struct
+    {
+        dw3_shape s;
+        bool in_gate;
+    } cases[] = {
+        {{1, 16000, 32, 1, 1, 1, 1, 0, 0, 0}, false},  /* [1, 1, 16000, 32]: output H 1 and input W > 4096 */
+        {{3, 5000, 2048, 1, 1, 1, 1, 0, 0, 0}, false}, /* input W > 4096 */
+        {{4, 48, 32, 1, 1, 0, 1, 0, 0, 0}, false},     /* output H 2 < 3 */
+        {{3, 3, 512, 1, 1, 0, 0, 0, 0, 0}, false},     /* output W x H 1 < 16 */
+        {{8, 2, 1024, 1, 1, 1, 1, 0, 0, 0}, false},    /* input W 2 < 3 */
+        {{6, 24, 68, 1, 1, 1, 1, 0, 0, 0}, true},      /* in the gate */
+    };
+    const cmsis_nn_dw_conv_params base = {.input_offset = 0,
+                                          .output_offset = 0,
+                                          .ch_mult = 1,
+                                          .stride = {1, 1},
+                                          .padding = {1, 1},
+                                          .dilation = {1, 1},
+                                          .activation = {-128, 127}};
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+    {
+        const dw3_shape *s = &cases[i].s;
+        cmsis_nn_dims input_dims, filter_dims, bias_dims, output_dims;
+        dw3_dims(s, &input_dims, &filter_dims, &bias_dims, &output_dims);
+        cmsis_nn_dw_conv_params params = base;
+        params.stride = (cmsis_nn_tile){s->sx, s->sy};
+        params.padding = (cmsis_nn_tile){s->pad_x, s->pad_y};
+        TEST_ASSERT_EQUAL(cases[i].in_gate,
+                          arm_depthwise_conv_s8_opt_3x3_supported(&params, &input_dims, &filter_dims, &output_dims));
 
-    /* Inside them, with input W x C > 1440, it sizes for the direct entries. */
-    const dw3_shape wide = {6, 24, 68, 1, 1, 1, 1, 0, 0, 0};
-    dw3_dims(&wide, &input_dims, &filter_dims, &bias_dims, &output_dims);
-    TEST_ASSERT_EQUAL_INT32(
-        arm_depthwise_conv_s8_opt_3x3_get_buffer_size(&input_dims),
-        arm_depthwise_conv_wrapper_s8_get_buffer_size_mve(&params, &input_dims, &filter_dims, &output_dims));
+        const int32_t opt_mve = arm_depthwise_conv_s8_opt_get_buffer_size_mve(&input_dims, &filter_dims);
+        const int32_t need = arm_depthwise_conv_s8_opt_3x3_get_buffer_size(&input_dims);
+        TEST_ASSERT_TRUE(opt_mve >= 0 && need > opt_mve);
+        TEST_ASSERT_EQUAL_INT32(
+            cases[i].in_gate ? need : opt_mve,
+            arm_depthwise_conv_wrapper_s8_get_buffer_size_mve(&params, &input_dims, &filter_dims, &output_dims));
+#if defined(ARM_MATH_MVEI)
+        const int32_t opt = arm_depthwise_conv_s8_opt_get_buffer_size(&input_dims, &filter_dims);
+    #if defined(ARM_MATH_AUTOVECTORIZE)
+        const bool reserves_3x3 = false; /* the 3x3 entries are compiled out */
+    #else
+        const bool reserves_3x3 = cases[i].in_gate;
+    #endif
+        TEST_ASSERT_EQUAL_INT32(
+            reserves_3x3 ? need : opt,
+            arm_depthwise_conv_wrapper_s8_get_buffer_size(&params, &input_dims, &filter_dims, &output_dims));
+#endif
+    }
 }
 
 void dw3_declines_arm_depthwise_conv_s8_opt(void)
@@ -3562,8 +3667,8 @@ void undersized_context_arm_depthwise_conv_s8_opt(void)
                                             .dilation = {1, 1},
                                             .activation = {-128, 127}};
     const cmsis_nn_per_channel_quant_params quant = {mult, shift};
-    const cmsis_nn_dims input_dims = {1, in_hw, in_hw, ch}, filter_dims = {1, 3, 3, ch},
-                        bias_dims = {1, 1, 1, ch}, output_dims = {1, out_hw, out_hw, ch};
+    const cmsis_nn_dims input_dims = {1, in_hw, in_hw, ch}, filter_dims = {1, 3, 3, ch}, bias_dims = {1, 1, 1, ch},
+                        output_dims = {1, out_hw, out_hw, ch};
     const cmsis_nn_context wsum_ctx = {wsum, (int32_t)sizeof(wsum)};
     const int32_t need = arm_depthwise_conv_s8_opt_get_buffer_size(&input_dims, &filter_dims);
     TEST_ASSERT_TRUE(need >= 0);

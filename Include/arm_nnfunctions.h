@@ -22,7 +22,7 @@
  * Title:        arm_nnfunctions.h
  * Description:  Public header file for CMSIS NN Library
  *
- * $Date:        8 November 2026
+ * $Date:        21 December 2026
  * $Revision:    V.19.3.0
  *
  * Target :  Arm(R) M-Profile Architecture
@@ -1966,10 +1966,14 @@ int32_t arm_convolve_1_x_n_s4_get_buffer_size(const cmsis_nn_conv_params *conv_p
  *                                 are 1 or the layer is 1D and dilated along the width only: filter, input and
  *                                 output height 1, stride 1 in both dimensions, dw_conv_params->padding.h == 0,
  *                                 dilation.h == 1 and dilation.w >= 1. Such a dilated 1D layer therefore reads the
- *                                 sums too. On MVE, a 3x3 layer on that route is first offered to
- *                                 arm_depthwise_conv_s8_opt_3x3_c64_s1() (64 channels, stride.h 1) or
+ *                                 sums too. On MVE (not ARM_MATH_AUTOVECTORIZE), a 3x3 layer on that route is first
+ *                                 offered to arm_depthwise_conv_s8_opt_3x3_c64_s1() (64 channels, stride.h 1) or
  *                                 arm_depthwise_conv_s8_opt_3x3(), which read the same sums and fall back to
- *                                 arm_depthwise_conv_s8_opt() for any layer or ctx->size outside their gate.
+ *                                 arm_depthwise_conv_s8_opt() for any layer or ctx->size outside their gate. They
+ *                                 run only when ctx->size states the buffer's size: a ctx->size of 0, which
+ *                                 arm_depthwise_conv_s8_opt() accepts as unknown, keeps the layer on
+ *                                 arm_depthwise_conv_s8_opt(), so a buffer sized before these entries existed is
+ *                                 never overrun.
  *                                 Outside those cases the wrapper calls arm_depthwise_conv_s8(), which
  *                                 has no such parameter and ignores the context entirely - which is why several
  *                                 in-tree tests legitimately pass sums built by arm_convolve_weight_sum(), or none
@@ -2029,6 +2033,8 @@ int32_t arm_convolve_1_x_n_s4_get_buffer_size(const cmsis_nn_conv_params *conv_p
  *    - Picks one of the the following functions
  *        -# arm_depthwise_conv_s8()
  *        -# arm_depthwise_conv_3x3_s8() - Cortex-M CPUs with DSP extension only
+ *        -# arm_depthwise_conv_s8_opt_3x3_c64_s1() - Cortex-M CPUs with MVE extension only, 3x3 layers in its gate
+ *        -# arm_depthwise_conv_s8_opt_3x3() - Cortex-M CPUs with MVE extension only, 3x3 layers in its gate
  *        -# arm_depthwise_conv_s8_opt()
  *    - Check details of arm_depthwise_conv_s8_opt() for potential data that can be accessed outside of the
  * boundary.
@@ -2120,6 +2126,12 @@ arm_cmsis_nn_status arm_depthwise_conv_wrapper_s4(const cmsis_nn_context *ctx,
  *             builds without the MVE extension, need no buffer and short-circuit to 0 for any dimensions - so a
  *             caller that needs its dimensions validated must validate them rather than infer validity from a
  *             non-negative return.
+ *
+ *             On MVE builds without ARM_MATH_AUTOVECTORIZE, and from
+ *             arm_depthwise_conv_wrapper_s8_get_buffer_size_mve() on any build, a layer that
+ *             arm_depthwise_conv_s8_opt_3x3() would run gets the larger of its scratch and
+ *             arm_depthwise_conv_s8_opt()'s. The wrapper takes the 3x3 entry only when ctx->size is set to at
+ *             least that size; with ctx->size 0 it runs arm_depthwise_conv_s8_opt() in the smaller part of the buffer.
  */
 int32_t arm_depthwise_conv_wrapper_s8_get_buffer_size(const cmsis_nn_dw_conv_params *dw_conv_params,
                                                       const cmsis_nn_dims *input_dims,
@@ -2884,8 +2896,9 @@ int32_t arm_depthwise_conv_s8_opt_3x3_c64_s1_supported(const cmsis_nn_dw_conv_pa
  *      padding, as in arm_depthwise_conv_s8(). arm_depthwise_conv_s8_opt_3x3_supported() evaluates it.
  *    - Buffers: ctx and weight_sum_ctx and their buf are non-NULL, and ctx->size is at least
  *      arm_depthwise_conv_s8_opt_3x3_get_buffer_size() (3008 + input W x C + 16 bytes). ctx->buf needs no alignment.
- *    - arm_depthwise_conv_s8_opt() does not call it, but on ARM_MATH_MVEI builds arm_depthwise_conv_wrapper_s8()
- *      tries it (or arm_depthwise_conv_s8_opt_3x3_c64_s1()) before arm_depthwise_conv_s8_opt() for a 3x3 layer, and
+ *    - arm_depthwise_conv_s8_opt() does not call it, but on ARM_MATH_MVEI builds without ARM_MATH_AUTOVECTORIZE
+ *      arm_depthwise_conv_wrapper_s8() routes a layer in its gate to it (or to arm_depthwise_conv_s8_opt_3x3_c64_s1()),
+ *      falling back to arm_depthwise_conv_s8_opt() when it declines, and
  *      arm_depthwise_conv_wrapper_s8_get_buffer_size() sizes the scratch for it, so callers of the wrapper get it
  *      without selecting it. A caller that selects the kernel per layer
  *      ahead of time calls arm_depthwise_conv_s8_opt_3x3_c64_s1() for C 64 with stride.h 1, this function for the
